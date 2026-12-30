@@ -107,11 +107,7 @@ def _err(code, status):
 
 
 def _user_or_error(request, body=None):
-    return (
-        app_api.body_user(body)
-        if body is not None
-        else app_api._user(request)
-    )
+    return app_api.body_user(body) if body is not None else app_api._user(request)
 
 
 def _title_for(content_id):
@@ -966,7 +962,9 @@ def ai_list_create_view(request):
     if not prompt:
         return _err("bad_value", 400)
     parsed = ai_lists.parse_prompt(prompt, resolve_seeds=True)
-    name = str(body.get("name") or "").strip()[:255] or ai_lists.generate_title(parsed, prompt)
+    name = str(body.get("name") or "").strip()[:255] or ai_lists.generate_title(
+        parsed, prompt
+    )
     show_on_home = bool(body.get("show_on_home", False))
     created = CustomList.objects.create(
         owner=user,
@@ -981,7 +979,9 @@ def ai_list_create_view(request):
     try:
         ai_lists.refresh_ai_list(created, user=user, reparse=False)
     except Exception:
-        logger.warning("Initial AI list refresh failed for %s", created.id, exc_info=True)
+        logger.warning(
+            "Initial AI list refresh failed for %s", created.id, exc_info=True
+        )
     if show_on_home:
         app_api.react(user)
     return JsonResponse(_list_json(user, created))
@@ -1014,7 +1014,9 @@ def ai_list_refresh_view(request, list_id):
     try:
         ai_lists.refresh_ai_list(custom_list, user=user, reparse=False)
     except Exception:
-        logger.warning("Manual AI list refresh failed for %s", custom_list.id, exc_info=True)
+        logger.warning(
+            "Manual AI list refresh failed for %s", custom_list.id, exc_info=True
+        )
     if custom_list.show_on_home:
         app_api.react(user)
     return JsonResponse(_list_json(user, custom_list))
@@ -1723,7 +1725,9 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
         """,
         {"brand": brand_id, "user_id": user.id},
     )
-    true_total = int(total_row[0][0]) if total_row and total_row[0][0] is not None else 0
+    true_total = (
+        int(total_row[0][0]) if total_row and total_row[0][0] is not None else 0
+    )
     titles = store.titles(
         _brand_where(),
         {"brand": brand_id, "user_id": user.id},
@@ -1747,7 +1751,9 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
         if (t.media_type, str(t.tmdb_id)) in ctx.scores
         and ctx.scores[(t.media_type, str(t.tmdb_id))]
     ]
-    avg_rating = round(sum(rated_scores) / len(rated_scores), 1) if rated_scores else None
+    avg_rating = (
+        round(sum(rated_scores) / len(rated_scores), 1) if rated_scores else None
+    )
 
     # Build franchise/collection refs (1-click cards straight to each Collection page).
     by_col = {}
@@ -1770,11 +1776,19 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
     )[:12]:
         col_titles = sorted(col["titles"], key=lambda t: t.year or 9999)
         backdrop = next(
-            (getattr(t, "backdrop", None) for t in col_titles if getattr(t, "backdrop", None)),
+            (
+                getattr(t, "backdrop", None)
+                for t in col_titles
+                if getattr(t, "backdrop", None)
+            ),
             None,
         )
         poster = next(
-            (getattr(t, "image", None) or getattr(t, "poster", None) for t in col_titles if getattr(t, "image", None) or getattr(t, "poster", None)),
+            (
+                getattr(t, "image", None) or getattr(t, "poster", None)
+                for t in col_titles
+                if getattr(t, "image", None) or getattr(t, "poster", None)
+            ),
             None,
         )
         seen_in_col = sum(
@@ -1798,7 +1812,10 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
     )
     best_rated = sorted(
         titles,
-        key=lambda t: (float(getattr(t, "rating", 0) or 0), float(getattr(t, "popularity", 0) or 0)),
+        key=lambda t: (
+            float(getattr(t, "rating", 0) or 0),
+            float(getattr(t, "popularity", 0) or 0),
+        ),
         reverse=True,
     )
     unwatched_gems = [
@@ -1810,9 +1827,19 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
         ("new", "brand_new", _("Nyeste"), newest, "landscape"),
     ]
     if len(best_rated) >= 4:
-        row_specs.append(("best", "brand_best", _("Bedst bedømt"), best_rated, "poster"))
+        row_specs.append(
+            ("best", "brand_best", _("Bedst bedømt"), best_rated, "poster")
+        )
     if len(unwatched_gems) >= 4 and len(unwatched_gems) < len(titles):
-        row_specs.append(("unwatched", "brand_unwatched", _("Usete perler"), unwatched_gems, "poster"))
+        row_specs.append(
+            (
+                "unwatched",
+                "brand_unwatched",
+                _("Usete perler"),
+                unwatched_gems,
+                "poster",
+            )
+        )
 
     counts = {}
     for t in titles:

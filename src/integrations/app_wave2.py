@@ -1006,7 +1006,9 @@ def followed_people(user, _ctx):
     """Circular portrait row of actors and directors the user follows."""
     from app.models import FollowedPerson
 
-    followed = list(FollowedPerson.objects.filter(user=user).order_by("-created_at")[:20])
+    followed = list(
+        FollowedPerson.objects.filter(user=user).order_by("-created_at")[:20]
+    )
     if len(followed) < 2:
         return None
     items = [

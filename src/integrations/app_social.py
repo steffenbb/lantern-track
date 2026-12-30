@@ -198,7 +198,11 @@ def list_edit_view(request, list_id):
         try:
             ai_lists.refresh_ai_list(custom_list, user=user, reparse=True)
         except Exception:
-            logger.warning("Failed to refresh AI list %s after prompt edit", custom_list.id, exc_info=True)
+            logger.warning(
+                "Failed to refresh AI list %s after prompt edit",
+                custom_list.id,
+                exc_info=True,
+            )
     if rebuild:
         app_api.react(custom_list.owner)
         for member in custom_list.collaborators.all():
@@ -686,13 +690,17 @@ def friend_recs_row(user):
     pairs_by_type = {}
     for rec in recs:
         if rec.item.media_type in services.TITLE_MODELS:
-            pairs_by_type.setdefault(rec.item.media_type, []).append((rec.from_user_id, rec.item_id))
+            pairs_by_type.setdefault(rec.item.media_type, []).append(
+                (rec.from_user_id, rec.item_id)
+            )
     for media_type, pairs in pairs_by_type.items():
         user_ids = {u for u, _i in pairs}
         item_ids = {i for _u, i in pairs}
         rows = (
             services.TITLE_MODELS[media_type]
-            .objects.filter(user_id__in=user_ids, item_id__in=item_ids, score__isnull=False)
+            .objects.filter(
+                user_id__in=user_ids, item_id__in=item_ids, score__isnull=False
+            )
             .values_list("user_id", "item_id", "score")
         )
         for uid, iid, sc in rows:
@@ -708,9 +716,7 @@ def friend_recs_row(user):
         items.append(
             {
                 **card,
-                "friends": [
-                    {"name": name, "rating": own}
-                ],
+                "friends": [{"name": name, "rating": own}],
                 "because": f"“{rec.note}” – {name}"
                 if rec.note
                 else _("%(name)s anbefaler") % {"name": name},
@@ -761,7 +767,7 @@ def recs_marker(user):
 
     from friends.models import Recommendation
 
-    agg = Recommendation.objects.filter(to_user=user, dismissed_at__isnull=True).aggregate(
-        n=Count("id"), latest=Max("created_at")
-    )
+    agg = Recommendation.objects.filter(
+        to_user=user, dismissed_at__isnull=True
+    ).aggregate(n=Count("id"), latest=Max("created_at"))
     return f"{agg['n'] or 0}:{_iso(agg['latest']) if agg['latest'] else ''}"

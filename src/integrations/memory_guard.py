@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 BUILD_FREE_MB = 1800
 READ_FREE_MB = 1000
 BUILD_LOCK_KEY = "memory-guard-build"
-BUILD_LOCK_SECONDS = 5 * 60  # short lease renewed by heartbeat; dead PIDs reclaimed immediately
+BUILD_LOCK_SECONDS = (
+    5 * 60
+)  # short lease renewed by heartbeat; dead PIDs reclaimed immediately
 HEARTBEAT_SECONDS = 60
 QUEUE_KEY = "memory-guard-builders-waiting"  # {task name: when it first had to wait}
 QUEUE_STALE = 2 * 60 * 60  # a waiter not seen again for this long gave up
@@ -123,9 +125,7 @@ def _acquire_lock(key, token):
     client = _redis_client()
     if client is not None:
         rkey = cache.make_key(key)
-        return bool(
-            client.set(rkey, json.dumps(token), nx=True, ex=BUILD_LOCK_SECONDS)
-        )
+        return bool(client.set(rkey, json.dumps(token), nx=True, ex=BUILD_LOCK_SECONDS))
     return cache.add(key, token, BUILD_LOCK_SECONDS)
 
 
@@ -361,9 +361,7 @@ def heavy(build=False, need=None):
                     return _send_again(
                         args, kwargs, tries, "another builder has waited longer"
                     )
-                if not _acquire_lock(key, token) and not _try_reclaim_stale(
-                    key, token
-                ):
+                if not _acquire_lock(key, token) and not _try_reclaim_stale(key, token):
                     _wait_in_line(name)
                     holder, _ = _read_lock(key)
                     return _send_again(

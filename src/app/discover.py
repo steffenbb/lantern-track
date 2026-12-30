@@ -1597,9 +1597,7 @@ def scored_titles(
             {"p_idxs": [int(idx) for idx, _m in picked]},
         )
     }
-    found = [
-        (by_idx[int(idx)], m) for idx, m in picked if int(idx) in by_idx
-    ]
+    found = [(by_idx[int(idx)], m) for idx, m in picked if int(idx) in by_idx]
     # A wrestling fan still gets at most WRESTLING_MAX of them in a row
     return few_wrestling(found)[: int(limit)] if capped else found
 
@@ -2993,7 +2991,9 @@ NEAR_SQL = "near AS (SELECT other AS idx, a FROM c.title_alike WHERE idx = (SELE
 NO_NEAR_SQL = "near AS (SELECT NULL::INTEGER AS idx, NULL::FLOAT AS a WHERE false),"
 NO_PV_SQL = "pv AS (SELECT v FROM c.title_plot WHERE idx = (SELECT idx FROM src)),"
 EMPTY_PV_SQL = "pv AS (SELECT NULL::FLOAT[128] AS v WHERE false),"
-EMPTY_PLOT_TABLE_SQL = "(SELECT NULL::INTEGER AS idx, NULL::FLOAT[128] AS v WHERE false)"
+EMPTY_PLOT_TABLE_SQL = (
+    "(SELECT NULL::INTEGER AS idx, NULL::FLOAT[128] AS v WHERE false)"
+)
 
 
 def _alike_q8_fallback(user, mkey, limit=80, media_type=None):

@@ -90,7 +90,9 @@ def person(person_id):
     if found is not None:
         return found or None
     try:
-        answer = _get(f"/person/{person_id}", append_to_response="combined_credits", language=lang)
+        answer = _get(
+            f"/person/{person_id}", append_to_response="combined_credits", language=lang
+        )
     except Exception as error:  # noqa: BLE001 - shown as "not found"
         logger.info("TMDB person %s: %s", person_id, error)
         cache.set(key, {}, 60 * 60)

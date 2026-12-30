@@ -49,7 +49,10 @@ def _with_unreleased(payload):
     for item in payload.get("results") or ():
         if item.get("kind") in ("movie", "tv"):
             results.append(
-                {**item, "is_unreleased": _is_unreleased(item.get("release_date"), today)}
+                {
+                    **item,
+                    "is_unreleased": _is_unreleased(item.get("release_date"), today),
+                }
             )
         else:
             results.append(item)

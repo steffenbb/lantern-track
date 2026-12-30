@@ -338,9 +338,7 @@ class SmartListTests(SimpleTestCase):
         self.assertTrue(silo_preset.add_smart_lists(data))
         titles = [row.get("title") for row in data["home"]["rows"]]
         self.assertEqual(len(titles), 5 + 1)
-        self.assertNotIn(
-            "Nyt på Silo denne måned", titles
-        )  # retired in December 2026
+        self.assertNotIn("Nyt på Silo denne måned", titles)  # retired in December 2026
         self.assertNotIn("Det ser din husstand", titles)  # retired in December 2026
         self.assertEqual(titles[titles.index("Nordisk") + 1], "Nordic noir")
         for kind in ("movies", "series"):

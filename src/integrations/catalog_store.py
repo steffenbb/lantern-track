@@ -1079,9 +1079,7 @@ class Store:
             with self._lock:
                 if name in self._fixed:
                     return name
-            self._run(
-                f"CREATE OR REPLACE TABLE {name} AS {sql}", params, fetch=False
-            )
+            self._run(f"CREATE OR REPLACE TABLE {name} AS {sql}", params, fetch=False)
             with self._lock:
                 self._fixed.add(name)
         return name

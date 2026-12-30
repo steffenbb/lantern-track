@@ -1216,7 +1216,9 @@ class SiloTitle(models.Model):
     original_title = models.CharField(max_length=500, blank=True, default="")
     # TMDB's logo; a Danish title's own Danish logo and poster (image) when TMDB has them
     logo = models.URLField(max_length=500, blank=True, default="")
-    art_at = models.DateTimeField(null=True, blank=True)  # when the original title and art were read
+    art_at = models.DateTimeField(
+        null=True, blank=True
+    )  # when the original title and art were read
     overview_da = models.TextField(blank=True, default="")
     translated_at = models.DateTimeField(null=True, blank=True)
     # Our own Danish plot text (integrations.danish_plots), for titles TMDB has none for
@@ -1229,8 +1231,12 @@ class SiloTitle(models.Model):
     # rating_rt_critic, rating_rt_audience), for the apps' rating chips and sorts
     imdb_rating = models.FloatField(null=True, blank=True)  # 0-10
     tmdb_rating = models.FloatField(null=True, blank=True)  # 0-10
-    rt_critics = models.PositiveSmallIntegerField(null=True, blank=True)  # Tomatometer %
-    rt_audience = models.PositiveSmallIntegerField(null=True, blank=True)  # Popcornmeter %
+    rt_critics = models.PositiveSmallIntegerField(
+        null=True, blank=True
+    )  # Tomatometer %
+    rt_audience = models.PositiveSmallIntegerField(
+        null=True, blank=True
+    )  # Popcornmeter %
 
     class Meta:
         """Looked up by TMDB id."""

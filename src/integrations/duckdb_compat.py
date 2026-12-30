@@ -143,7 +143,9 @@ def upgrade_to_v2(
     new_ver = storage_version(path)
     if not (new_ver or "").startswith("v2."):
         os.replace(backup, path)
-        msg = f"Swapped database {path} failed v2 storage verification (got {new_ver!r})"
+        msg = (
+            f"Swapped database {path} failed v2 storage verification (got {new_ver!r})"
+        )
         raise RuntimeError(msg)
     _cleanup_paths(backup)
     logger.info("Upgraded DuckDB file %s from %s to %s", path, ver, new_ver)

@@ -269,7 +269,11 @@ def _embed(con, model, rows, deadline, out=None, max_chars=float("inf")):
                     pending = []
                     if out:
                         _progress(
-                            out, embedded=done, todo=len(rows), started=started, chars=chars
+                            out,
+                            embedded=done,
+                            todo=len(rows),
+                            started=started,
+                            chars=chars,
                         )
                 if stop:
                     break

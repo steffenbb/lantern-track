@@ -667,7 +667,10 @@ def spread_styles(rows):
         long_poster_run = (
             cur == REPEATABLE_STYLE
             and i >= MAX_POSTER_RUN
-            and all(rows[k]["style"] == REPEATABLE_STYLE for k in range(i - MAX_POSTER_RUN, i))
+            and all(
+                rows[k]["style"] == REPEATABLE_STYLE
+                for k in range(i - MAX_POSTER_RUN, i)
+            )
         )
         if not (same_non_poster or long_poster_run):
             continue
@@ -745,7 +748,10 @@ def dedupe_rows(rows):
             too_similar = False
             for other_ids in seen_card_sets:
                 smaller = min(len(ids), len(other_ids))
-                if smaller >= 3 and (len(ids & other_ids) / smaller) > OVERLAP_DROP_RATIO:
+                if (
+                    smaller >= 3
+                    and (len(ids & other_ids) / smaller) > OVERLAP_DROP_RATIO
+                ):
                     too_similar = True
                     break
             if too_similar:
@@ -759,10 +765,14 @@ def dedupe_rows(rows):
         kept.append(row)
     if any(base_kind(r.get("id", "")) == "danish_favourites" for r in kept):
         kept = [
-            r for r in kept
+            r
+            for r in kept
             if not (
                 base_kind(r.get("id", "")) == "country"
-                and any(w in " ".join(str(r.get("title") or "").lower().split()) for w in ("danmark", "denmark"))
+                and any(
+                    w in " ".join(str(r.get("title") or "").lower().split())
+                    for w in ("danmark", "denmark")
+                )
             )
         ]
     return kept
@@ -1693,7 +1703,9 @@ def _custom_list_rows(user, page, ctx):  # noqa: ARG001
     if page not in ("home", "movie", "tv"):
         return []
     lists = (
-        CustomList.objects.filter(Q(owner=user) | Q(collaborators=user), show_on_home=True)
+        CustomList.objects.filter(
+            Q(owner=user) | Q(collaborators=user), show_on_home=True
+        )
         .distinct()
         .order_by("name")
     )
@@ -2017,7 +2029,9 @@ def prebuild_next_window(minutes_ahead=15):
                         )
                         continue
                     cache.set(current, found, window + 15 * 60)
-                    last_key = LAST_PAGE_KEY.format(user_id=user.id, page=page, lang=lang)
+                    last_key = LAST_PAGE_KEY.format(
+                        user_id=user.id, page=page, lang=lang
+                    )
                     cache.set(last_key, found, LAST_PAGE_SECONDS)
                     built += 1
     return built
@@ -2295,9 +2309,12 @@ def row_view(request, row_id):
             list_id = int(row_id.split(":", 1)[1])
         except (ValueError, IndexError):
             return _error("unknown_row", 404)
-        cl = CustomList.objects.filter(pk=list_id).filter(
-            Q(owner=user) | Q(collaborators=user)
-        ).distinct().first()
+        cl = (
+            CustomList.objects.filter(pk=list_id)
+            .filter(Q(owner=user) | Q(collaborators=user))
+            .distinct()
+            .first()
+        )
         if cl is None:
             return _error("unknown_row", 404)
         entries = list(app_more.ordered_entries(cl).select_related("item")[:120])
@@ -2719,7 +2736,10 @@ def _title_match(query, original=False):
 
     from integrations import app_more
 
-    names = [app_more.fold_sql("t.title"), app_more.fold_sql("coalesce(t.title_da, '')")]
+    names = [
+        app_more.fold_sql("t.title"),
+        app_more.fold_sql("coalesce(t.title_da, '')"),
+    ]
     if original:
         names.append(app_more.fold_sql("coalesce(t.original_title, '')"))
 
@@ -2731,17 +2751,29 @@ def _title_match(query, original=False):
     for n, word in enumerate(words):
         params[f"w{n}"] = rf"(^|[^a-z0-9]){re.escape(word)}"
     by_words = (
-        "(" + " OR ".join(
-            "(" + " AND ".join(f"regexp_matches({name}, $w{n})" for n in range(len(words))) + ")"
+        "("
+        + " OR ".join(
+            "("
+            + " AND ".join(f"regexp_matches({name}, $w{n})" for n in range(len(words)))
+            + ")"
             for name in names
-        ) + ")"
+        )
+        + ")"
         if words
         else "false"
     )
     # A typo allowed per 4 letters typed (at most 2), against the title's start
     typos = min(2, len(query) // 4)
-    by_typo = any_of(f"damerau_levenshtein(left({{n}}, {len(query)}), $q) <= {typos}") if typos else "false"
-    alike = "greatest(" + ", ".join(f"jaro_winkler_similarity({n}, $q)" for n in names) + ")"
+    by_typo = (
+        any_of(f"damerau_levenshtein(left({{n}}, {len(query)}), $q) <= {typos}")
+        if typos
+        else "false"
+    )
+    alike = (
+        "greatest("
+        + ", ".join(f"jaro_winkler_similarity({n}, $q)" for n in names)
+        + ")"
+    )
     contains = any_of("contains({n}, $q)")
     where = f"({contains} OR {by_words} OR {by_typo} OR {alike} >= {SEARCH_ALIKE})"
     rank = (
@@ -2766,7 +2798,10 @@ def search_titles(user, query, limit=SEARCH_RESULTS):
         return []
     limit = int(limit)
     original = getattr(store, "has_original_title", False)
-    names = [app_more.fold_sql("t.title"), app_more.fold_sql("coalesce(t.title_da, '')")]
+    names = [
+        app_more.fold_sql("t.title"),
+        app_more.fold_sql("coalesce(t.title_da, '')"),
+    ]
     if original:
         names.append(app_more.fold_sql("coalesce(t.original_title, '')"))
 
@@ -2850,7 +2885,9 @@ def suggest_view(request):
     lang = _lang(request)
     danish = lang != "en"
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[
+        :20
+    ]
     store = catalog_store.get(user)
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
@@ -2880,7 +2917,10 @@ def suggest_view(request):
     suggestions = []
     tmdb_ids = {}
     for title in titles:
-        if title.content_id in later or (title.media_type, str(title.tmdb_id)) in blocked:
+        if (
+            title.content_id in later
+            or (title.media_type, str(title.tmdb_id)) in blocked
+        ):
             continue
         text = (
             title.title_da
@@ -2912,17 +2952,29 @@ def suggest_view(request):
     for person in people:
         if person["score"] < 0.97 and len(suggestions) >= 3:
             continue  # only a near name, and titles enough
-        entry = {"kind": "person", "id": person["tmdb_id"], "text": person["name"], "image": None}
+        entry = {
+            "kind": "person",
+            "id": person["tmdb_id"],
+            "text": person["name"],
+            "image": None,
+        }
         # A name typed in full or begun goes before loosely matched titles
         first_loose = next(
-            (n for n, s in enumerate(suggestions) if not app_more.fold(s["text"]).startswith(folded)),
+            (
+                n
+                for n, s in enumerate(suggestions)
+                if not app_more.fold(s["text"]).startswith(folded)
+            ),
             len(suggestions),
         )
         if person["score"] >= 0.97:
             suggestions.insert(first_loose, entry)
         else:
             suggestions.append(entry)
-    payload = {"query": query, "suggestions": suggestions[: SUGGEST_TITLES + SUGGEST_PEOPLE]}
+    payload = {
+        "query": query,
+        "suggestions": suggestions[: SUGGEST_TITLES + SUGGEST_PEOPLE],
+    }
     cache.set(cache_key, {"payload": payload, "tmdb_ids": tmdb_ids}, 120)
     return JsonResponse(payload)
 
@@ -2940,7 +2992,9 @@ def search_view(request):
     query = (request.GET.get("q") or "").strip()
     lang = _lang(request)
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[
+        :20
+    ]
     store = catalog_store.get(user)
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
@@ -2948,7 +3002,9 @@ def search_view(request):
     cached = cache.get(cache_key)
     if cached is not None:
         hidden = _hidden(user)
-        return JsonResponse({**cached, "results": _visible_cards(cached.get("results") or [], hidden)})
+        return JsonResponse(
+            {**cached, "results": _visible_cards(cached.get("results") or [], hidden)}
+        )
     titles = _search_titles_fast(user, query)
     ctx = _context(user)
     cards = discover.cards(titles, ctx) if titles else []
@@ -2957,9 +3013,9 @@ def search_view(request):
     suggestion = ""
     if not titles and not sections["people"] and query:
         snap = search_index.get_snapshot(user)
-        suggestion = (snap.closest_title(query) if snap is not None else "") or mood_search.closest_title(
-            query, media_type=None, user=user
-        )
+        suggestion = (
+            snap.closest_title(query) if snap is not None else ""
+        ) or mood_search.closest_title(query, media_type=None, user=user)
     payload = {
         "query": query,
         "results": results,
@@ -2986,7 +3042,9 @@ def requestable_search_view(request):
         return JsonResponse({"query": query, "results": []})
 
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[
+        :20
+    ]
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
     cache_key = f"app-api:search-req:v1:{user.id}:{vis_stamp}:{lang}:{q_hash}"
     cached = cache.get(cache_key)
@@ -3033,7 +3091,12 @@ def requestable_search_view(request):
         if req_info:
             state_raw = str(req_info.get("state") or "").lower()
             if lang == "en":
-                badge = "Requested" if state_raw in ("pending", "requested", "approved", "processing", "") else (req_info.get("state_label") or "Requested")
+                badge = (
+                    "Requested"
+                    if state_raw
+                    in ("pending", "requested", "approved", "processing", "")
+                    else (req_info.get("state_label") or "Requested")
+                )
             else:
                 badge = req_info.get("state_label") or "Anmodet"
         elif is_future:
@@ -3084,11 +3147,17 @@ def _mood_chips(text, mood_search, parsed=None, lang="da"):
     chips = []
     if found.get("seed_title"):
         t = found["seed_title"]
-        chips.append({"key": "seed", "label": f"{'Som' if da else 'Like'} {t}", "value": t})
+        chips.append(
+            {"key": "seed", "label": f"{'Som' if da else 'Like'} {t}", "value": t}
+        )
     if found.get("type") == "movie":
-        chips.append({"key": "type", "label": "Film" if da else "Movies", "value": "movie"})
+        chips.append(
+            {"key": "type", "label": "Film" if da else "Movies", "value": "movie"}
+        )
     elif found.get("type") == "tv":
-        chips.append({"key": "type", "label": "Serier" if da else "Shows", "value": "tv"})
+        chips.append(
+            {"key": "type", "label": "Serier" if da else "Shows", "value": "tv"}
+        )
     if found.get("decade"):
         try:
             d = int(found["decade"])
@@ -3097,15 +3166,35 @@ def _mood_chips(text, mood_search, parsed=None, lang="da"):
         except (TypeError, ValueError):
             pass
     if found.get("year_min") and found.get("year_max"):
-        chips.append({"key": "year_range", "label": f"{found['year_min']}–{found['year_max']}", "value": f"{found['year_min']}-{found['year_max']}"})
+        chips.append(
+            {
+                "key": "year_range",
+                "label": f"{found['year_min']}–{found['year_max']}",
+                "value": f"{found['year_min']}-{found['year_max']}",
+            }
+        )
     elif found.get("year_min"):
-        chips.append({"key": "year_min", "label": f"{'Efter' if da else 'After'} {found['year_min']}", "value": str(found["year_min"])})
+        chips.append(
+            {
+                "key": "year_min",
+                "label": f"{'Efter' if da else 'After'} {found['year_min']}",
+                "value": str(found["year_min"]),
+            }
+        )
     elif found.get("year_max"):
-        chips.append({"key": "year_max", "label": f"{'Før' if da else 'Before'} {found['year_max']}", "value": str(found["year_max"])})
+        chips.append(
+            {
+                "key": "year_max",
+                "label": f"{'Før' if da else 'Before'} {found['year_max']}",
+                "value": str(found["year_max"]),
+            }
+        )
     if found.get("max_minutes"):
         try:
             m = int(found["max_minutes"])
-            chips.append({"key": "max_minutes", "label": f"Under {m} min", "value": str(m)})
+            chips.append(
+                {"key": "max_minutes", "label": f"Under {m} min", "value": str(m)}
+            )
         except (TypeError, ValueError):
             pass
     elif found.get("length"):
@@ -3117,23 +3206,71 @@ def _mood_chips(text, mood_search, parsed=None, lang="da"):
         lbl = length_labels.get(found["length"], found["length"])
         chips.append({"key": "length", "label": lbl, "value": found["length"]})
     if found.get("genre"):
-        chips.append({"key": "genre", "label": str(found["genre"]).capitalize(), "value": str(found["genre"])})
+        chips.append(
+            {
+                "key": "genre",
+                "label": str(found["genre"]).capitalize(),
+                "value": str(found["genre"]),
+            }
+        )
     for g in found.get("extra_genres") or ():
         chips.append({"key": "genre", "label": str(g).capitalize(), "value": str(g)})
     for g in found.get("exclude_genres") or ():
-        chips.append({"key": "exclude_genre", "label": f"{'Ikke' if da else 'No'} {str(g).lower()}", "value": str(g)})
+        chips.append(
+            {
+                "key": "exclude_genre",
+                "label": f"{'Ikke' if da else 'No'} {str(g).lower()}",
+                "value": str(g),
+            }
+        )
     for w in found.get("exclude_words") or ():
-        chips.append({"key": "exclude_word", "label": f"{'Ikke' if da else 'No'} {w}", "value": str(w)})
+        chips.append(
+            {
+                "key": "exclude_word",
+                "label": f"{'Ikke' if da else 'No'} {w}",
+                "value": str(w),
+            }
+        )
     if found.get("country"):
-        chips.append({"key": "country", "label": str(found["country"]).upper(), "value": str(found["country"])})
+        chips.append(
+            {
+                "key": "country",
+                "label": str(found["country"]).upper(),
+                "value": str(found["country"]),
+            }
+        )
     if found.get("lang"):
-        chips.append({"key": "lang", "label": str(found["lang"]).upper(), "value": str(found["lang"])})
+        chips.append(
+            {
+                "key": "lang",
+                "label": str(found["lang"]).upper(),
+                "value": str(found["lang"]),
+            }
+        )
     if found.get("min_rating"):
-        chips.append({"key": "min_rating", "label": f"Min. {found['min_rating']}/10", "value": str(found["min_rating"])})
+        chips.append(
+            {
+                "key": "min_rating",
+                "label": f"Min. {found['min_rating']}/10",
+                "value": str(found["min_rating"]),
+            }
+        )
     if found.get("obscurity") == "hidden":
-        chips.append({"key": "obscurity", "label": "Skjulte perler" if da else "Hidden gems", "value": "hidden"})
+        chips.append(
+            {
+                "key": "obscurity",
+                "label": "Skjulte perler" if da else "Hidden gems",
+                "value": "hidden",
+            }
+        )
     elif found.get("obscurity") == "mainstream":
-        chips.append({"key": "obscurity", "label": "Kendte" if da else "Popular", "value": "mainstream"})
+        chips.append(
+            {
+                "key": "obscurity",
+                "label": "Kendte" if da else "Popular",
+                "value": "mainstream",
+            }
+        )
     return chips
 
 
@@ -3149,20 +3286,28 @@ def mood_view(request):
         return _error("unknown_user", 404)
     text = mood_search.clean(request.GET.get("q", ""))
     if not text or not silo_catalog.has_index(user):
-        return JsonResponse({"query": text, "simple": True, "total": 0, "results": [], "understood": []})
+        return JsonResponse(
+            {"query": text, "simple": True, "total": 0, "results": [], "understood": []}
+        )
     lang = translation.get_language() or "da"
-    media_type = request.GET.get("type") if request.GET.get("type") in ("movie", "tv") else ""
+    media_type = (
+        request.GET.get("type") if request.GET.get("type") in ("movie", "tv") else ""
+    )
     seen = "1" if _flag(request, "seen") else "0"
     store = catalog_store.get(user)
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
     norm_text = " ".join(text.lower().split())
-    q_hash = hashlib.sha1(norm_text.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
+    q_hash = hashlib.sha1(norm_text.encode("utf-8"), usedforsecurity=False).hexdigest()[
+        :20
+    ]
     cache_key = f"app-api:mood:v3:{user.id}:{store_name}:{vis_stamp}:{lang}:{media_type or 'all'}:{seen}:{q_hash}"
     cached = cache.get(cache_key)
     if cached is not None:
         hidden = _hidden(user)
-        return JsonResponse({**cached, "results": _visible_cards(cached.get("results") or [], hidden)})
+        return JsonResponse(
+            {**cached, "results": _visible_cards(cached.get("results") or [], hidden)}
+        )
     query = {"stemning": text}
     if media_type:
         query["type"] = media_type
@@ -3321,7 +3466,9 @@ def _person_row(request, user, row_id):
     )
     found = None if _flag(request, "refresh") else cache.get(key)
     if found is None:
-        page = app_catalog.person(user, person_id, limit=FULL_ITEMS, include_awards=False)
+        page = app_catalog.person(
+            user, person_id, limit=FULL_ITEMS, include_awards=False
+        )
         if page is None:
             return _error("unknown_person", 404)
         row = next((r for r in page["rows"] if r["id"] == row_id), None)

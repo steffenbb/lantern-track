@@ -120,19 +120,30 @@ def _fetch_and_cache(pid: str, lang_code: str, key: str) -> list[dict]:
         resp = requests.get(
             SPARQL_URL,
             params={"query": _query(pid, lang_code), "format": "json"},
-            headers={"Accept": "application/sparql-results+json", "User-Agent": USER_AGENT},
+            headers={
+                "Accept": "application/sparql-results+json",
+                "User-Agent": USER_AGENT,
+            },
             timeout=TIMEOUT_SECONDS,
         )
         if resp.status_code == 429:
             delay = _parse_retry_after((resp.headers or {}).get("Retry-After"))
             _trip_cooldown(delay)
-            logger.warning("Wikidata awards 429 rate-limited; cooling down %ss (person %s)", delay, pid)
+            logger.warning(
+                "Wikidata awards 429 rate-limited; cooling down %ss (person %s)",
+                delay,
+                pid,
+            )
             cache.set(key, [], min(ERROR_CACHE_SECONDS, delay))
             return []
         if resp.status_code >= 500:
             delay = _parse_retry_after((resp.headers or {}).get("Retry-After"))
             _trip_cooldown(min(delay, 120))
-            logger.info("Wikidata awards HTTP %s; short cooldown (person %s)", resp.status_code, pid)
+            logger.info(
+                "Wikidata awards HTTP %s; short cooldown (person %s)",
+                resp.status_code,
+                pid,
+            )
             cache.set(key, [], ERROR_CACHE_SECONDS)
             return []
         if resp.status_code != 200:
@@ -150,12 +161,22 @@ def _fetch_and_cache(pid: str, lang_code: str, key: str) -> list[dict]:
             if work_label and re.fullmatch(r"Q\d+", work_label):
                 work_label = None
             year = _extract_year((row.get("date") or {}).get("value"))
-            sig = (award_label.lower(), work_label.lower() if work_label else None, year)
+            sig = (
+                award_label.lower(),
+                work_label.lower() if work_label else None,
+                year,
+            )
             if sig in seen:
                 continue
             seen.add(sig)
             found.append({"award": award_label, "work": work_label, "year": year})
-        found.sort(key=lambda item: (_priority(item["award"]), -(item["year"] or 0), item["award"]))
+        found.sort(
+            key=lambda item: (
+                _priority(item["award"]),
+                -(item["year"] or 0),
+                item["award"],
+            )
+        )
         found = found[:MAX_AWARDS]
     except Exception as exc:  # noqa: BLE001
         if isinstance(exc, TimeoutError) or type(exc).__name__ in {
@@ -186,7 +207,9 @@ def _warm_async(pid: str, lang_code: str, key: str) -> None:
     if not cache.add(inflight_key, 1, 60):
         return
     if _executor is None:
-        _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="wikidata-awards")
+        _executor = ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="wikidata-awards"
+        )
 
     def _run():
         try:
@@ -200,7 +223,11 @@ def _warm_async(pid: str, lang_code: str, key: str) -> None:
         cache.delete(inflight_key)
 
 
-def awards(tmdb_person_id: str | int, lang: str = "da", blocking: bool = False) -> list[dict]:  # noqa: FBT001
+def awards(
+    tmdb_person_id: str | int,
+    lang: str = "da",
+    blocking: bool = False,  # noqa: FBT001
+) -> list[dict]:
     """Return a list of {award, work, year} dicts for a TMDB person ID.
 
     When blocking=False (default), returns [] immediately on cache miss and

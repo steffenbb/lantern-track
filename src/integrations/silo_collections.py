@@ -2363,9 +2363,7 @@ def sync_list(user, remote, link, existing):
         ).delete()
 
     synced_added = (there - before) - unindexed
-    link.members = sorted(
-        (here | synced_added) - ((before - there) | (before - here))
-    )
+    link.members = sorted((here | synced_added) - ((before - there) | (before - here)))
     link.error = ""
     link.synced_at = timezone.now()
     link.save()

@@ -188,7 +188,9 @@ class SearchSnapshot:
             return out
         return []
 
-    def search_titles(self, query: str, limit: int = 40, *, allow_fuzzy: bool = True) -> list[_TitleRow]:
+    def search_titles(
+        self, query: str, limit: int = 40, *, allow_fuzzy: bool = True
+    ) -> list[_TitleRow]:
         q = _fold(query)[:100]
         if len(q) < 2:
             return []
@@ -216,7 +218,9 @@ class SearchSnapshot:
         result_indices = [idx for _rank, idx in scored[:limit]]
         # Short-circuit fuzzy scan when we already have plenty of exact/prefix hits.
         if allow_fuzzy and len(result_indices) < min(limit, 8) and len(q) >= 4:
-            result_indices.extend(self._fuzzy_title_indices(q, seen, limit - len(result_indices)))
+            result_indices.extend(
+                self._fuzzy_title_indices(q, seen, limit - len(result_indices))
+            )
         return [self.titles[idx] for idx in result_indices]
 
     def search_people(self, query: str, limit: int = 12) -> list[dict]:
@@ -251,7 +255,13 @@ class SearchSnapshot:
                     _score_person(idx)
 
         # Short-circuit fuzzy scan whenever exact/prefix/substring already found >= 1 person.
-        if not hits and len(q) >= 4 and _HAS_RAPIDFUZZ and _rf_process is not None and _rf_jw is not None:
+        if (
+            not hits
+            and len(q) >= 4
+            and _HAS_RAPIDFUZZ
+            and _rf_process is not None
+            and _rf_jw is not None
+        ):
             fuzzy = _rf_process.extract(
                 q,
                 self.people_fold_choices,
@@ -280,10 +290,20 @@ class SearchSnapshot:
                 starts = 0 if col.fold_name.startswith(q) else 1
                 hits.append((starts, -col.count, col))
                 seen.add(col.id)
-        if not hits and len(q) >= 4 and _HAS_RAPIDFUZZ and _rf_process is not None and _rf_jw is not None:
+        if (
+            not hits
+            and len(q) >= 4
+            and _HAS_RAPIDFUZZ
+            and _rf_process is not None
+            and _rf_jw is not None
+        ):
             choices = [c.fold_name for c in self.collections]
             for _text, _sc, idx in _rf_process.extract(
-                q, choices, scorer=_rf_jw.normalized_similarity, score_cutoff=FUZZY_CUTOFF, limit=limit
+                q,
+                choices,
+                scorer=_rf_jw.normalized_similarity,
+                score_cutoff=FUZZY_CUTOFF,
+                limit=limit,
             ):
                 col = self.collections[idx]
                 if col.id not in seen:
@@ -414,7 +434,9 @@ def get_snapshot(user) -> SearchSnapshot | None:
     if store is None:
         return None
     store_name = getattr(store, "name", "") or ""
-    vis_stamp = int(cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0)
+    vis_stamp = int(
+        cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
+    )
     key = (int(user.id), store_name, vis_stamp)
 
     with _lock:
@@ -433,7 +455,9 @@ def get_snapshot(user) -> SearchSnapshot | None:
         try:
             built = _build_snapshot(user, store)
         except Exception:
-            logger.warning("search_index build failed for user %s", user.id, exc_info=True)
+            logger.warning(
+                "search_index build failed for user %s", user.id, exc_info=True
+            )
             with _lock:
                 _key_locks.pop(key, None)
             return None

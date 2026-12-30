@@ -23,7 +23,10 @@ MAX_PER_COLLECTION = 2
 
 # WatchBuddy-inspired hybrid subgenre aliases -> (genre_keys, plot_keywords)
 SUBGENRE_ALIASES = {
-    "buddy cop": (("action", "comedy", "crime"), ("buddy", "cop", "partner", "detective")),
+    "buddy cop": (
+        ("action", "comedy", "crime"),
+        ("buddy", "cop", "partner", "detective"),
+    ),
     "cop comedy": (("action", "comedy", "crime"), ("cop", "police", "partner")),
     "politifilm": (("action", "comedy", "crime"), ("cop", "police", "partner")),
     "makkerfilm": (("action", "comedy", "crime"), ("buddy", "partner")),
@@ -59,7 +62,15 @@ SUBGENRE_ALIASES = {
 
 SEASONAL_TERMS = {
     "christmas": {
-        "triggers": ("christmas", "xmas", "holiday", "jul", "julefilm", "juleserie", "jule"),
+        "triggers": (
+            "christmas",
+            "xmas",
+            "holiday",
+            "jul",
+            "julefilm",
+            "juleserie",
+            "jule",
+        ),
         "keywords": ("christmas", "holiday", "santa"),
         "label_da": "Jul",
         "label_en": "Christmas",
@@ -100,7 +111,10 @@ _YEAR_AND_NEWER_RE = re.compile(
     r"\b(?:from|since|after|fra|efter)\s+(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)(?!\s*(?:[-–]|to|til|and|og)\s*(?:19|20)\d{2}\b)(?:\s+(?:and\s+newer|and\s+later|onwards?|og\s+nyere|og\s+frem))?\b",
     re.IGNORECASE,
 )
-_YEAR_PLUS_RE = re.compile(r"\b(19\d{2}|20\d{2})\s*(?:\+|and\s+newer|and\s+later|onwards?|og\s+nyere|og\s+frem)\b", re.IGNORECASE)
+_YEAR_PLUS_RE = re.compile(
+    r"\b(19\d{2}|20\d{2})\s*(?:\+|and\s+newer|and\s+later|onwards?|og\s+nyere|og\s+frem)\b",
+    re.IGNORECASE,
+)
 _YEAR_BEFORE_RE = re.compile(
     r"\b(?:before|until|up\s+to|prior\s+to|før|indtil|op\s+til)\s+(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)\b",
     re.IGNORECASE,
@@ -121,11 +135,15 @@ def _genre_label(key: str) -> str:
 
 
 def _split_titles(raw: str) -> list[str]:
-    parts = re.split(r"\s+(?:and|og|/)\s+", (raw or "").strip(" \"'.,!?"), flags=re.IGNORECASE)
+    parts = re.split(
+        r"\s+(?:and|og|/)\s+", (raw or "").strip(" \"'.,!?"), flags=re.IGNORECASE
+    )
     return [p.strip(" \"'.,!?") for p in parts if p.strip(" \"'.,!?")][:4]
 
 
-def _resolve_seed_titles(names: list[str], media_type: str = "") -> tuple[list[str], list[str]]:
+def _resolve_seed_titles(
+    names: list[str], media_type: str = ""
+) -> tuple[list[str], list[str]]:
     from app import mood_search
 
     ids: list[str] = []
@@ -203,12 +221,18 @@ def parse_prompt(prompt: str, *, resolve_seeds: bool = True) -> dict:
         base = mood_search.understand(work) or {}
         rest = base.get("rest", "")
     except Exception:
-        logger.warning("ai_lists.parse_prompt: understand() failed for %r", work, exc_info=True)
+        logger.warning(
+            "ai_lists.parse_prompt: understand() failed for %r", work, exc_info=True
+        )
         base, rest = {}, work
 
     media_type = base.get("type") if base.get("type") in ("movie", "tv") else ""
-    year_min = base.get("year_min") if base.get("year_min") is not None else extra_year_min
-    year_max = base.get("year_max") if base.get("year_max") is not None else extra_year_max
+    year_min = (
+        base.get("year_min") if base.get("year_min") is not None else extra_year_min
+    )
+    year_max = (
+        base.get("year_max") if base.get("year_max") is not None else extra_year_max
+    )
 
     genres: list[str] = []
     if base.get("genre"):
@@ -230,9 +254,13 @@ def parse_prompt(prompt: str, *, resolve_seeds: bool = True) -> dict:
     neg_seed_titles: list[str] = []
     if resolve_seeds:
         if pos_seed_names:
-            pos_seed_ids, pos_seed_titles = _resolve_seed_titles(pos_seed_names, media_type=media_type)
+            pos_seed_ids, pos_seed_titles = _resolve_seed_titles(
+                pos_seed_names, media_type=media_type
+            )
         if neg_seed_names:
-            neg_seed_ids, neg_seed_titles = _resolve_seed_titles(neg_seed_names, media_type=media_type)
+            neg_seed_ids, neg_seed_titles = _resolve_seed_titles(
+                neg_seed_names, media_type=media_type
+            )
     else:
         pos_seed_titles = pos_seed_names
         neg_seed_titles = neg_seed_names
@@ -329,7 +357,9 @@ def filter_chips(parsed: dict) -> list[dict]:
 
     media_type = parsed.get("media_type")
     if media_type == "movie":
-        chips.append({"key": "type", "label": "Film" if da else "Movies", "value": "movie"})
+        chips.append(
+            {"key": "type", "label": "Film" if da else "Movies", "value": "movie"}
+        )
     elif media_type == "tv":
         chips.append({"key": "type", "label": "Serier" if da else "TV", "value": "tv"})
 
@@ -344,7 +374,13 @@ def filter_chips(parsed: dict) -> list[dict]:
         )
 
     for title in parsed.get("positive_seed_titles") or ():
-        chips.append({"key": "seed", "label": f"{'Som' if da else 'Like'} {title}", "value": title})
+        chips.append(
+            {
+                "key": "seed",
+                "label": f"{'Som' if da else 'Like'} {title}",
+                "value": title,
+            }
+        )
 
     for title in parsed.get("negative_seed_titles") or ():
         chips.append(
@@ -432,9 +468,21 @@ def filter_chips(parsed: dict) -> list[dict]:
         )
 
     if parsed.get("obscurity") == "hidden":
-        chips.append({"key": "obscurity", "label": "Skjulte perler" if da else "Hidden gems", "value": "hidden"})
+        chips.append(
+            {
+                "key": "obscurity",
+                "label": "Skjulte perler" if da else "Hidden gems",
+                "value": "hidden",
+            }
+        )
     elif parsed.get("obscurity") == "mainstream":
-        chips.append({"key": "obscurity", "label": "Kendte" if da else "Popular", "value": "mainstream"})
+        chips.append(
+            {
+                "key": "obscurity",
+                "label": "Kendte" if da else "Popular",
+                "value": "mainstream",
+            }
+        )
 
     return chips
 
@@ -470,10 +518,7 @@ def _positive_scores(pos_seed_ids: list[str]) -> dict[str, float]:
             per_seed.setdefault(cid, []).append(float(sc))
     n = len(pos_seed_ids)
     # Favor candidates echoed by multiple positive seeds while still rewarding strong single-seed matches.
-    return {
-        cid: max(vals) + 0.5 * (sum(vals) / n)
-        for cid, vals in per_seed.items()
-    }
+    return {cid: max(vals) + 0.5 * (sum(vals) / n) for cid, vals in per_seed.items()}
 
 
 def _matches_hard_filters(title, parsed: dict) -> bool:
@@ -488,7 +533,9 @@ def _matches_hard_filters(title, parsed: dict) -> bool:
     )
 
 
-def _select_candidates(user, parsed: dict, limit: int, recent_ids: list[str], list_id=None) -> list:
+def _select_candidates(
+    user, parsed: dict, limit: int, recent_ids: list[str], list_id=None
+) -> list:
     """Rank and rotate up to [limit] titles for an AI list."""
     from app import discover, impressions, taste_model
 
@@ -534,7 +581,9 @@ def _select_candidates(user, parsed: dict, limit: int, recent_ids: list[str], li
     try:
         ctx = discover.context(user)
         plan = (
-            discover.mood_plan(filters.mood, seed_id=filters.seed_id, obscurity=filters.obscurity)
+            discover.mood_plan(
+                filters.mood, seed_id=filters.seed_id, obscurity=filters.obscurity
+            )
             if (filters.mood or filters.seed_id)
             else None
         )
@@ -556,7 +605,9 @@ def _select_candidates(user, parsed: dict, limit: int, recent_ids: list[str], li
                 join=join,
             )
         )
-        pool_titles = [item[0] if isinstance(item, tuple) else item for item in raw_pool]
+        pool_titles = [
+            item[0] if isinstance(item, tuple) else item for item in raw_pool
+        ]
         # Pull extra candidates matched by positive seeds 2..N under the same hard filters.
         if len(pos_ids) > 1 and pos_boosts:
             have_cids = {t.content_id for t in pool_titles}
@@ -595,7 +646,10 @@ def _select_candidates(user, parsed: dict, limit: int, recent_ids: list[str], li
                     item[0] if isinstance(item, tuple) else item for item in extra_pool
                 )
     except Exception:
-        logger.warning("ai_lists filtered scored_titles query failed, falling back to results()", exc_info=True)
+        logger.warning(
+            "ai_lists filtered scored_titles query failed, falling back to results()",
+            exc_info=True,
+        )
         try:
             cards, _total = discover.results(user, filters)
             pool_titles = [c.title for c in cards]
@@ -667,7 +721,11 @@ def _select_candidates(user, parsed: dict, limit: int, recent_ids: list[str], li
     # while up to ~half of the previous refresh's items slide down and cycle out
     # cleanly on the next refresh instead of pinning positions 1-15 forever.
     slot = taste_model.slot()
-    rotation_key = f"ai-list:{list_id}" if list_id is not None else f"ai-list:{parsed.get('prompt', '')[:40]}"
+    rotation_key = (
+        f"ai-list:{list_id}"
+        if list_id is not None
+        else f"ai-list:{parsed.get('prompt', '')[:40]}"
+    )
     freshened = impressions.freshen(user, rotation_key, ranked_ids, slot)
     recent_set = set(recent_ids or ())
     keep_n = int(limit * RECENT_KEEP_RATIO) if recent_set else 0
@@ -748,9 +806,14 @@ def refresh_ai_list(custom_list, user=None, *, reparse: bool = False) -> int:
 
     with transaction.atomic():
         # Diff-update existing CustomListItem rows so retained items keep their id & date_added.
-        existing = {row.item_id: row for row in CustomListItem.objects.filter(custom_list=custom_list)}
+        existing = {
+            row.item_id: row
+            for row in CustomListItem.objects.filter(custom_list=custom_list)
+        }
         wanted_ids = {item.pk for item in items}
-        stale_pks = [row.pk for item_id, row in existing.items() if item_id not in wanted_ids]
+        stale_pks = [
+            row.pk for item_id, row in existing.items() if item_id not in wanted_ids
+        ]
         if stale_pks:
             CustomListItem.objects.filter(pk__in=stale_pks).delete()
         to_update = []
@@ -762,7 +825,9 @@ def refresh_ai_list(custom_list, user=None, *, reparse: bool = False) -> int:
                     row.position = pos
                     to_update.append(row)
             else:
-                to_create.append(CustomListItem(custom_list=custom_list, item=item, position=pos))
+                to_create.append(
+                    CustomListItem(custom_list=custom_list, item=item, position=pos)
+                )
         if to_update:
             CustomListItem.objects.bulk_update(to_update, ["position"])
         if to_create:
@@ -770,6 +835,8 @@ def refresh_ai_list(custom_list, user=None, *, reparse: bool = False) -> int:
         custom_list.ai_filters = parsed
         custom_list.ai_recent_ids = new_recent_ids[:limit]
         custom_list.ai_last_refreshed = timezone.now()
-        custom_list.save(update_fields=["ai_filters", "ai_recent_ids", "ai_last_refreshed"])
+        custom_list.save(
+            update_fields=["ai_filters", "ai_recent_ids", "ai_last_refreshed"]
+        )
 
     return len(items)

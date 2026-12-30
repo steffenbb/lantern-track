@@ -155,7 +155,9 @@ class CatalogTests(TestCase):
         self.assertEqual(len(silo_catalog.by_person(self.user, "6")), 2)
         self.assertEqual(len(silo_catalog.by_collection(self.user, 10)), 2)
 
-    def test_a_danish_title_gets_its_danish_poster_and_logo_and_every_title_its_original_title(self):
+    def test_a_danish_title_gets_its_danish_poster_and_logo_and_every_title_its_original_title(
+        self,
+    ):
         from users.models import SiloTitle
 
         silo_catalog.refresh_user(self.user)
@@ -173,11 +175,25 @@ class CatalogTests(TestCase):
                 "images": {
                     "posters": [
                         {"file_path": "/en.jpg", "iso_639_1": "en", "vote_average": 9},
-                        {"file_path": "/da-low.jpg", "iso_639_1": "da", "vote_average": 4},
+                        {
+                            "file_path": "/da-low.jpg",
+                            "iso_639_1": "da",
+                            "vote_average": 4,
+                        },
                         {"file_path": "/da.jpg", "iso_639_1": "da", "vote_average": 6},
-                        {"file_path": "/none.jpg", "iso_639_1": None, "vote_average": 8},
+                        {
+                            "file_path": "/none.jpg",
+                            "iso_639_1": None,
+                            "vote_average": 8,
+                        },
                     ],
-                    "logos": [{"file_path": "/logo-da.png", "iso_639_1": "da", "vote_average": 5}],
+                    "logos": [
+                        {
+                            "file_path": "/logo-da.png",
+                            "iso_639_1": "da",
+                            "vote_average": 5,
+                        }
+                    ],
                 },
             }
 
@@ -204,10 +220,22 @@ class CatalogTests(TestCase):
         silo_catalog.refresh_user(self.user)
         now = timezone.now()
         # Both read before, the Danish one with fewer votes: it still goes first
-        SiloTitle.objects.update(enriched_at=now, links_at=now, translated_at=now, keywords_at=now, brands_at=now)
-        SiloTitle.objects.filter(content_id="movie-tmdb-1").update(original_language="da", vote_count=1)
-        SiloTitle.objects.filter(content_id="series-tmdb-2").update(original_language="en", vote_count=9000)
-        with patch("integrations.silo_catalog._tmdb_get", return_value={"vote_count": 3}) as call:
+        SiloTitle.objects.update(
+            enriched_at=now,
+            links_at=now,
+            translated_at=now,
+            keywords_at=now,
+            brands_at=now,
+        )
+        SiloTitle.objects.filter(content_id="movie-tmdb-1").update(
+            original_language="da", vote_count=1
+        )
+        SiloTitle.objects.filter(content_id="series-tmdb-2").update(
+            original_language="en", vote_count=9000
+        )
+        with patch(
+            "integrations.silo_catalog._tmdb_get", return_value={"vote_count": 3}
+        ) as call:
             self.assertEqual(silo_catalog.enrich(limit=1), 1)
         self.assertIn("/movie/1", call.call_args.args[0])
 

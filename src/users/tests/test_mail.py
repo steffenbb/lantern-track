@@ -304,9 +304,7 @@ class MailTests(DanishTestCase):
             mock.patch("users.mail.requests.post", return_value=FakeResponse()) as post,
         ):
             self.assertEqual(mail_jobs.weekly_digest(), 1)
-        self.assertNotIn(
-            "Nyt på Silo til dig", post.call_args.kwargs["json"]["html"]
-        )
+        self.assertNotIn("Nyt på Silo til dig", post.call_args.kwargs["json"]["html"])
 
     def test_weekly_digest_shows_picks_from_recent_watches(self):
         from types import SimpleNamespace

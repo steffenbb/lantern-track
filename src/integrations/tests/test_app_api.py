@@ -1533,9 +1533,7 @@ class AuditV4AppApiTests(TestCase):
     def test_admin_rebuild_secret_validation_cooldown_and_celery_enqueue(self):
         url = reverse("app_api_admin_rebuild")
         # Regular APP_API_SECRET is rejected when ADMIN_API_SECRET is configured
-        resp = self.client.post(
-            url, data={}, content_type="application/json", **AUTH
-        )
+        resp = self.client.post(url, data={}, content_type="application/json", **AUTH)
         self.assertEqual(resp.status_code, 403)
         admin_auth = {"HTTP_AUTHORIZATION": "Bearer admin-only-secret"}
         # Non-boolean flag is rejected with 400
@@ -1555,7 +1553,12 @@ class AuditV4AppApiTests(TestCase):
         ):
             resp = self.client.post(
                 url,
-                data={"collections": False, "pages": False, "plots": True, "catalog": True},
+                data={
+                    "collections": False,
+                    "pages": False,
+                    "plots": True,
+                    "catalog": True,
+                },
                 content_type="application/json",
                 **admin_auth,
             )

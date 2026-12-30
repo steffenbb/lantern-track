@@ -82,7 +82,9 @@ def stats(user, name):
             minutes += title.runtime or (45 if media_type == "tv" else 0)
             for genre in app_catalog.card_genres(title.genres)[:2]:
                 genres[genre] = genres.get(genre, 0) + 1
-    movie_scores = list(movies.filter(score__isnull=False).values_list("score", flat=True))
+    movie_scores = list(
+        movies.filter(score__isnull=False).values_list("score", flat=True)
+    )
     from app.models import TV
 
     tv_qs = TV.objects.filter(user=user, score__isnull=False)
@@ -348,7 +350,9 @@ def apply_taste(user, answers):
     cids = [
         str(a.get("content_id") or "")
         for a in batch
-        if isinstance(a, dict) and a.get("verdict") in VERDICT_SCORES and a.get("content_id")
+        if isinstance(a, dict)
+        and a.get("verdict") in VERDICT_SCORES
+        and a.get("content_id")
     ]
     by_cid = silo_catalog.get_many(cids) if cids else {}
     taken = 0

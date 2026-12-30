@@ -726,8 +726,7 @@ def person(user, person_id, limit=PERSON_ITEMS, include_awards=True):
         for t in col["titles"]:
             card_targets.setdefault(t.content_id, t)
     made = {
-        c.title.content_id: c
-        for c in discover.cards(list(card_targets.values()), ctx)
+        c.title.content_id: c for c in discover.cards(list(card_targets.values()), ctx)
     }
     rows = []
     for role in order:
@@ -757,11 +756,19 @@ def person(user, person_id, limit=PERSON_ITEMS, include_awards=True):
         if not items:
             continue
         backdrop = next(
-            (getattr(t, "backdrop", None) for t in ordered_titles if getattr(t, "backdrop", None)),
+            (
+                getattr(t, "backdrop", None)
+                for t in ordered_titles
+                if getattr(t, "backdrop", None)
+            ),
             None,
         ) or (items[0].get("backdrop") if items else None)
         poster = next(
-            (getattr(t, "image", None) or getattr(t, "poster", None) for t in ordered_titles if getattr(t, "image", None) or getattr(t, "poster", None)),
+            (
+                getattr(t, "image", None) or getattr(t, "poster", None)
+                for t in ordered_titles
+                if getattr(t, "image", None) or getattr(t, "poster", None)
+            ),
             None,
         ) or (items[0].get("poster") if items else None)
         seen_in_col = sum(1 for it in items if it.get("seen"))
@@ -829,11 +836,18 @@ def person(user, person_id, limit=PERSON_ITEMS, include_awards=True):
         collab_info = {}
         for t in all_unique.values():
             seen_on_title = set()
-            for p in (*(getattr(t, "directors", None) or ()), *(getattr(t, "cast", None) or ())[:8]):
+            for p in (
+                *(getattr(t, "directors", None) or ()),
+                *(getattr(t, "cast", None) or ())[:8],
+            ):
                 if not isinstance(p, dict | list | tuple):
                     continue
                 if isinstance(p, dict):
-                    pid, pname, pphoto = str(p.get("id") or ""), p.get("name") or "", p.get("image") or p.get("photo")
+                    pid, pname, pphoto = (
+                        str(p.get("id") or ""),
+                        p.get("name") or "",
+                        p.get("image") or p.get("photo"),
+                    )
                 elif len(p) >= 2:
                     pid, pname = str(p[0] or ""), str(p[1] or "")
                     pphoto = p[2] if len(p) > 2 else None
@@ -846,8 +860,15 @@ def person(user, person_id, limit=PERSON_ITEMS, include_awards=True):
                 if pid not in collab_info or (pphoto and not collab_info[pid][1]):
                     collab_info[pid] = (pname, pphoto or None)
         collaborators = [
-            {"id": pid, "name": collab_info[pid][0], "photo": collab_info[pid][1], "character": _("%(n)d sammen") % {"n": cnt}}
-            for pid, cnt in sorted(collab_counts.items(), key=lambda kv: (-kv[1], collab_info[kv[0]][0]))
+            {
+                "id": pid,
+                "name": collab_info[pid][0],
+                "photo": collab_info[pid][1],
+                "character": _("%(n)d sammen") % {"n": cnt},
+            }
+            for pid, cnt in sorted(
+                collab_counts.items(), key=lambda kv: (-kv[1], collab_info[kv[0]][0])
+            )
             if cnt >= 2
         ][:10]
 
@@ -855,11 +876,18 @@ def person(user, person_id, limit=PERSON_ITEMS, include_awards=True):
         requestable = []
         seen_req = set()
         all_credits = list(found.get("made") or ()) + list(found.get("acted") or ())
-        all_credits.sort(key=lambda c: (-(c.get("year") or 0), -(c.get("popularity") or 0)))
+        all_credits.sort(
+            key=lambda c: (-(c.get("year") or 0), -(c.get("popularity") or 0))
+        )
         for c in all_credits:
             mtype = c.get("media_type")
             tid = str(c.get("tmdb_id") or "")
-            if mtype not in ("movie", "tv") or not tid or (mtype, tid) in have_tmdb or (mtype, tid) in seen_req:
+            if (
+                mtype not in ("movie", "tv")
+                or not tid
+                or (mtype, tid) in have_tmdb
+                or (mtype, tid) in seen_req
+            ):
                 continue
             seen_req.add((mtype, tid))
             title_text = c.get("title") or ""

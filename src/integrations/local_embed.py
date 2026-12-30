@@ -88,7 +88,9 @@ def cleanup_disabled_local_models(*, force=False):
                     size += item.stat().st_size
             shutil.rmtree(target)
         except OSError:
-            logger.warning("Could not remove disabled local model %s", target, exc_info=True)
+            logger.warning(
+                "Could not remove disabled local model %s", target, exc_info=True
+            )
             continue
         freed_bytes += size
         removed.append(str(target))

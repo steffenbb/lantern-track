@@ -1216,24 +1216,36 @@ def refresh_ai_lists():
     refreshed = 0
     users_to_invalidate = set()
     try:
-        for custom_list in CustomList.objects.filter(is_ai=True).select_related("owner").prefetch_related("collaborators"):
+        for custom_list in (
+            CustomList.objects.filter(is_ai=True)
+            .select_related("owner")
+            .prefetch_related("collaborators")
+        ):
             if not custom_list.owner.is_active:
                 continue
             lang = getattr(custom_list.owner, "ui_language", None) or "da"
             try:
                 with translation.override(lang):
-                    ai_lists.refresh_ai_list(custom_list, user=custom_list.owner, reparse=False)
+                    ai_lists.refresh_ai_list(
+                        custom_list, user=custom_list.owner, reparse=False
+                    )
                 refreshed += 1
                 if custom_list.show_on_home:
                     users_to_invalidate.add(custom_list.owner)
                     users_to_invalidate.update(custom_list.collaborators.all())
             except Exception:
-                logger.warning("AI list refresh failed for %s", custom_list.id, exc_info=True)
+                logger.warning(
+                    "AI list refresh failed for %s", custom_list.id, exc_info=True
+                )
         for u in users_to_invalidate:
             try:
                 app_api.forget_pages(u)
             except Exception:
-                logger.warning("Failed to invalidate pages for %s after AI list refresh", u.id, exc_info=True)
+                logger.warning(
+                    "Failed to invalidate pages for %s after AI list refresh",
+                    u.id,
+                    exc_info=True,
+                )
     finally:
         cache.delete(lock_key)
     return {"refreshed": refreshed}

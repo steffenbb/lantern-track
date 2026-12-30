@@ -33,7 +33,9 @@ MIN_TITLES = 3  # distinct titles needed to call a streak a viewing phase
 MIN_GENRE_SHARE = 0.6  # share of distinct titles in window sharing the phase genre
 MIN_MODIFIER_SHARE = 0.6  # share needed to qualify a decade/language/country modifier
 MIN_DECADE_ONLY_SHARE = 0.75
-MIN_PLOT_COHESION = 0.45  # average pairwise cosine similarity for legacy PCA-128 plot vectors
+MIN_PLOT_COHESION = (
+    0.45  # average pairwise cosine similarity for legacy PCA-128 plot vectors
+)
 MIN_PLOT_COHESION_Q8 = 0.38  # threshold for ABTT-centered full-dim bge-m3 q8 vectors
 CACHE_SECONDS = 30 * 60
 
@@ -314,9 +316,7 @@ def _evaluate_window(events, vectors, min_cohesion=MIN_PLOT_COHESION):
         if cnt < MIN_TITLES:
             continue
         share = cnt / n
-        if share < MIN_GENRE_SHARE and not (
-            share >= 0.5 and cohesion >= min_cohesion
-        ):
+        if share < MIN_GENRE_SHARE and not (share >= 0.5 and cohesion >= min_cohesion):
             continue
         weighted = share * GENERIC_GENRE_WEIGHT.get(g, 1.0)
         if weighted > best_score or (weighted == best_score and cnt > best_count):

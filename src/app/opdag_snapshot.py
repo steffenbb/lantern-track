@@ -222,7 +222,10 @@ def drop_done(row, ctx):
     pick = row.get("pick")
     if isinstance(pick, dict) and pick.get("card") is not None:
         c = pick["card"]
-        if (getattr(c.title, "media_type", None), getattr(c.title, "tmdb_id", None)) in gone:
+        if (
+            getattr(c.title, "media_type", None),
+            getattr(c.title, "tmdb_id", None),
+        ) in gone:
             row["pick"] = None
     return row
 
@@ -249,7 +252,9 @@ def active_user_ids():
     return sorted(seen | set(logged_in))
 
 
-COLD_KEEP_SECONDS = 5 * 60  # cold users see new ratings/watches quickly instead of 3d stale rows
+COLD_KEEP_SECONDS = (
+    5 * 60
+)  # cold users see new ratings/watches quickly instead of 3d stale rows
 
 
 @frozen

@@ -158,4 +158,3 @@ class MemoryGuardTests(SimpleTestCase):
             )
         holder, _ = memory_guard._read_lock(memory_guard.BUILD_LOCK_KEY)
         self.assertEqual(holder["pid"], 222)
-

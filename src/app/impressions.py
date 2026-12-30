@@ -42,6 +42,7 @@ def _cache_lock(key):
             if acquired:
                 cache.delete(lock_key)
 
+
 KEEP_DAYS = 21
 FADE_DAYS = 5  # a showing counts half after this long
 FREE_SHOWINGS = 3  # shown this often (faded), nothing happens yet
@@ -364,7 +365,11 @@ PROTECTED_STYLES = frozenset(
 
 def _row_item_ids(row, visible_k):
     items = row.get("items") or ()
-    return {str(c.get("id")) for c in items[:visible_k] if isinstance(c, dict) and c.get("id")}
+    return {
+        str(c.get("id"))
+        for c in items[:visible_k]
+        if isinstance(c, dict) and c.get("id")
+    }
 
 
 def _row_entities(row):
@@ -381,7 +386,14 @@ def _row_entities(row):
     return out
 
 
-def optimize_page_sequence(rows, user=None, *, pinned_kinds=(), pinned_head=1, visible_k=10):  # noqa: ARG001
+def optimize_page_sequence(
+    rows,
+    user=None,  # noqa: ARG001
+    *,
+    pinned_kinds=(),
+    pinned_head=1,
+    visible_k=10,
+):
     """Order rows greedily for visual cadence, low overlap, and entity diversity.
 
     Never drops a row (preserving all user ``custom_list`` rows). Enforces:
@@ -416,7 +428,10 @@ def optimize_page_sequence(rows, user=None, *, pinned_kinds=(), pinned_head=1, v
     placed = list(head)
     placed_ids = [_row_item_ids(r, visible_k) for r in placed]
     placed_ents = [_row_entities(r) for r in placed]
-    remaining = [(idx, row, _row_item_ids(row, visible_k), _row_entities(row)) for idx, row in enumerate(pool)]
+    remaining = [
+        (idx, row, _row_item_ids(row, visible_k), _row_entities(row))
+        for idx, row in enumerate(pool)
+    ]
     total_pool = max(len(remaining), 1)
 
     while remaining:
@@ -452,9 +467,9 @@ def optimize_page_sequence(rows, user=None, *, pinned_kinds=(), pinned_head=1, v
                     score += 500.0
                 if st == "poster" and poster_run_full:
                     score -= 3.5
-                elif (
-                    st not in ("poster", "landscape")
-                    and prev_style not in ("poster", "landscape")
+                elif st not in ("poster", "landscape") and prev_style not in (
+                    "poster",
+                    "landscape",
                 ):
                     score -= 2.0
 
@@ -471,7 +486,11 @@ def optimize_page_sequence(rows, user=None, *, pinned_kinds=(), pinned_head=1, v
                     score -= 3.5
                 if cand.get("kind") == prev_kind and prev_kind is not None:
                     score -= 3.5 if prev_kind != "custom_list" else 1.0
-                if len(placed_ents) >= 2 and cand_ents and (cand_ents & placed_ents[-2]):
+                if (
+                    len(placed_ents) >= 2
+                    and cand_ents
+                    and (cand_ents & placed_ents[-2])
+                ):
                     score -= 1.25
 
             if best_score is None or score > best_score:

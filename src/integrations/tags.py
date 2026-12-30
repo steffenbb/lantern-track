@@ -1225,7 +1225,11 @@ def _save_checks(current, reviewed=None):
         if reviewed is not None:
             _write(_reviews_file(), reviewed)
         merged = {cid: dict(verdicts) for cid, verdicts in _first_round().items()}
-        for layer in (current, picks(), reviewed if reviewed is not None else reviews()):
+        for layer in (
+            current,
+            picks(),
+            reviewed if reviewed is not None else reviews(),
+        ):
             for cid, verdicts in layer.items():
                 merged.setdefault(cid, {}).update(verdicts)
         _write(checks_file(), merged)

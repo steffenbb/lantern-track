@@ -22,7 +22,9 @@ from integrations import catalog_store
 logger = logging.getLogger(__name__)
 
 NEAREST = 1500  # closest plots in the whole catalog; of those, the user's own Silo titles are shown
-RESCORE_POOL = 3000  # coarse binary-Hamming candidate pool before exact int8 dot-product rescore
+RESCORE_POOL = (
+    3000  # coarse binary-Hamming candidate pool before exact int8 dot-product rescore
+)
 RRF_K = 60.0  # standard Reciprocal Rank Fusion smoothing constant
 MATCH_NUDGE = 0.0015  # per match point, added to the closeness (0..1)
 WORD_ALONE = 2  # word points that bring in a title the plots did not (a word only in the plot is not enough)
@@ -830,7 +832,9 @@ def _vector(text):
         return h.hexdigest()[:12]
 
     model_ver = store.memo("plot_shorten_hash", _model_hash)
-    key_hash = hashlib.sha1(" ".join(text.lower().split()).encode("utf-8")).hexdigest()[:20]  # noqa: S324 - cache key
+    key_hash = hashlib.sha1(
+        " ".join(text.lower().split()).encode("utf-8"), usedforsecurity=False
+    ).hexdigest()[:20]
     cache_key = f"mood:vec:v2:{model_ver}:{key_hash}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -869,7 +873,9 @@ def _full_vector(text):
 
     from integrations import workers_ai
 
-    key_hash = hashlib.sha256(" ".join(text.lower().split()).encode("utf-8")).hexdigest()[:20]
+    key_hash = hashlib.sha256(
+        " ".join(text.lower().split()).encode("utf-8")
+    ).hexdigest()[:20]
     cache_key = f"mood:vec_full:v1:{key_hash}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -1148,7 +1154,9 @@ def match_tag_keys(text, words=()):
     matched = []
     for key, spec in tags.TAGS.items():
         label = str(spec.get("label") or "").lower()
-        if key in token_set or (label and (label in token_set or (" " in label and label in low))):
+        if key in token_set or (
+            label and (label in token_set or (" " in label and label in low))
+        ):
             matched.append(key)
     for phrase, key in TAG_SYNONYMS.items():
         if key in matched or key not in tags.TAGS:
@@ -1206,7 +1214,11 @@ def plan(text, *, seed_id="", obscurity=""):
     tag_rrf = "0.0"
     tag_where = ""
     join_params = {}
-    if matched_tags and store is not None and catalog_store.has_table_in(store, "title_tags"):
+    if (
+        matched_tags
+        and store is not None
+        and catalog_store.has_table_in(store, "title_tags")
+    ):
         params["mood_tags"] = matched_tags
         join_params["mood_tags"] = matched_tags
         tag_join = (
@@ -1282,7 +1294,11 @@ def plan(text, *, seed_id="", obscurity=""):
 
     def _combine_where(*clauses):
         active = [c for c in clauses if c]
-        return f"({' OR '.join(active)})" if len(active) > 1 else (active[0] if active else "false")
+        return (
+            f"({' OR '.join(active)})"
+            if len(active) > 1
+            else (active[0] if active else "false")
+        )
 
     def _combine_join(*joins):
         return " ".join(j for j in joins if j)

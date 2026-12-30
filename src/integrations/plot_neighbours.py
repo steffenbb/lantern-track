@@ -99,7 +99,12 @@ def _neighbours_q8(q, scales, keep):
             row_val_acc.append(cv)
             if len(row_idx_acc) >= FLUSH_TILES:
                 near[i:i_end], alike[i:i_end] = _merge_top(
-                    near[i:i_end], alike[i:i_end], row_idx_acc, row_val_acc, keep, sort=False
+                    near[i:i_end],
+                    alike[i:i_end],
+                    row_idx_acc,
+                    row_val_acc,
+                    keep,
+                    sort=False,
                 )
                 row_idx_acc.clear()
                 row_val_acc.clear()
@@ -109,7 +114,12 @@ def _neighbours_q8(q, scales, keep):
             )
         if row_idx_acc:
             near[i:i_end], alike[i:i_end] = _merge_top(
-                near[i:i_end], alike[i:i_end], row_idx_acc, row_val_acc, keep, sort=False
+                near[i:i_end],
+                alike[i:i_end],
+                row_idx_acc,
+                row_val_acc,
+                keep,
+                sort=False,
             )
     # Sort every row's final top-keep neighbours once at the end.
     order = np.argsort(-alike, axis=1)
@@ -181,9 +191,9 @@ def run(plots, out, keep=KEEP):
         for s in range(0, len(scales), 16_384):
             e = min(s + 16_384, len(scales))
             norms[s:e] = np.linalg.norm(q[s:e].astype(np.float32), axis=1)
-        eff_scales = np.where(norms > 1e-6, 1.0 / np.maximum(norms, 1e-6), scales).astype(
-            np.float32
-        )
+        eff_scales = np.where(
+            norms > 1e-6, 1.0 / np.maximum(norms, 1e-6), scales
+        ).astype(np.float32)
         near, alike, keep = _neighbours_q8(q, eff_scales, keep)
         del q, eff_scales, scales
     else:

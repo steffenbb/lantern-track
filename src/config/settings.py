@@ -101,11 +101,7 @@ SECRET_KEY = config(
     default=secret("SECRET_FILE", default=""),
 )
 if not SECRET_KEY:
-    if (
-        IS_PROD
-        and not DEBUG
-        and not any(cmd in sys.argv for cmd in _DEV_COMMANDS)
-    ):
+    if IS_PROD and not DEBUG and not any(cmd in sys.argv for cmd in _DEV_COMMANDS):
         raise ImproperlyConfigured(
             "SECRET environment variable must be set in production."
         )

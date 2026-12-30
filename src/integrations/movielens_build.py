@@ -401,7 +401,9 @@ def build(folder, out, *, include_ease=True):
         _write(
             folder,
             "ids.csv",
-            np.column_stack([np.arange(len(ids)), np.array(ids, dtype=np.int64), counts]),
+            np.column_stack(
+                [np.arange(len(ids)), np.array(ids, dtype=np.int64), counts]
+            ),
             "%d",
         )
         _write(
@@ -429,7 +431,9 @@ def build(folder, out, *, include_ease=True):
             ),
             ["%d", "%d", "%.5f"],
         )
-        with open(os.path.join(folder, "tags_out.csv"), "w", encoding="utf-8") as handle:
+        with open(
+            os.path.join(folder, "tags_out.csv"), "w", encoding="utf-8"
+        ) as handle:
             for tmdb, kept in tags.items():
                 handle.writelines(
                     f'{tmdb},{pos},"{tag.replace(chr(34), chr(34) * 2)}"\n'

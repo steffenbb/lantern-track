@@ -124,7 +124,9 @@ class PlotBuildTests(SimpleTestCase):
         assert (count, bits_len) == (300, plot_build.FULL // 8)
         from integrations import duckdb_compat
 
-        assert duckdb_compat.storage_version(str(self.dir / "plots.duckdb")) == "v2.0.0+"
+        assert (
+            duckdb_compat.storage_version(str(self.dir / "plots.duckdb")) == "v2.0.0+"
+        )
 
     def test_only_new_or_changed_titles_are_sent_again(self):
         self._run(self._texts(300))

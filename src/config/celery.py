@@ -50,7 +50,9 @@ def _restart_interrupted(sender=None, **_kwargs):  # noqa: ARG001
     except Exception:
         import logging
 
-        logging.getLogger(__name__).exception("Cleaning up disabled local fallback models")
+        logging.getLogger(__name__).exception(
+            "Cleaning up disabled local fallback models"
+        )
     try:
         from integrations import duckdb_compat
 
@@ -58,7 +60,9 @@ def _restart_interrupted(sender=None, **_kwargs):  # noqa: ARG001
     except Exception:
         import logging
 
-        logging.getLogger(__name__).exception("Upgrading persistent DuckDB files to v2.0")
+        logging.getLogger(__name__).exception(
+            "Upgrading persistent DuckDB files to v2.0"
+        )
     # A short wait, so the results of the jobs that were cut off are stored
     app.send_task("Jobs: restart interrupted", countdown=30)
     # Keys made before a scope existed (such as reading e-books) get a new one

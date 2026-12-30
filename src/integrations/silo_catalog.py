@@ -558,7 +558,8 @@ def _tmdb_get(url, params):
             if _tmdb_session is None:
                 sess = requests.Session()
                 sess.mount(
-                    "https://", HTTPAdapter(max_retries=2, pool_maxsize=ENRICH_THREADS * 2)
+                    "https://",
+                    HTTPAdapter(max_retries=2, pool_maxsize=ENRICH_THREADS * 2),
                 )
                 _tmdb_session = sess
     for _attempt in range(2):
@@ -664,7 +665,12 @@ def _tmdb_details(media_type, tmdb_id):
         found["keywords"] = keywords[:30]
     found["brands"] = _brands(response, kind)
     found["original_title"] = (
-        (response.get("original_title") if kind == "movie" else response.get("original_name")) or ""
+        (
+            response.get("original_title")
+            if kind == "movie"
+            else response.get("original_name")
+        )
+        or ""
     )[:500]
     # A Danish title in its own language: TMDB's Danish poster and logo when it has them
     found["logo"] = ""
@@ -681,10 +687,19 @@ def _tmdb_details(media_type, tmdb_id):
 
 def _best_image(images, language):
     """The file path of TMDB's best-voted image in [language] ("da"), or None."""
-    wanted = [i for i in images or [] if i.get("iso_639_1") == language and i.get("file_path")]
+    wanted = [
+        i for i in images or [] if i.get("iso_639_1") == language and i.get("file_path")
+    ]
     if not wanted:
         return None
-    best = max(wanted, key=lambda i: (float(i.get("vote_average") or 0), int(i.get("vote_count") or 0), int(i.get("width") or 0)))
+    best = max(
+        wanted,
+        key=lambda i: (
+            float(i.get("vote_average") or 0),
+            int(i.get("vote_count") or 0),
+            int(i.get("width") or 0),
+        ),
+    )
     return best["file_path"]
 
 
@@ -832,7 +847,9 @@ def _enrich(limit, seconds):
                 votes,
                 cid,
             )
-            for cid, added, enriched, votes, language in _waiting(SiloTitle.objects).values_list(
+            for cid, added, enriched, votes, language in _waiting(
+                SiloTitle.objects
+            ).values_list(
                 "content_id",
                 "added_at",
                 "enriched_at",

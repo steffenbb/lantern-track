@@ -74,9 +74,9 @@ def unit_scales(store):
             sc = scales[s:e]
             valid = (norms > 1e-12) & (np.abs(sc) > 0.0) & np.isfinite(sc)
             sign = np.where(sc < 0.0, -1.0, 1.0).astype(np.float32)
-            us[s:e] = np.where(
-                valid, sign / np.where(valid, norms, 1.0), 0.0
-            ).astype(np.float32)
+            us[s:e] = np.where(valid, sign / np.where(valid, norms, 1.0), 0.0).astype(
+                np.float32
+            )
         return us
 
     return store.memo("plot_q8_unit_scales", make)
@@ -128,9 +128,7 @@ def abtt_model(store, k=_ABTT_K):
             return None
 
         row_norms = np.empty(n, dtype=np.float32)
-        abtt_bits = (
-            np.empty((n, d // 8), dtype=np.uint8) if (d % 8 == 0) else None
-        )
+        abtt_bits = np.empty((n, d // 8), dtype=np.uint8) if (d % 8 == 0) else None
         for s in range(0, n, _SCORE_BLOCK):
             e = min(s + _SCORE_BLOCK, n)
             xu = q[s:e].astype(np.float32) * us[s:e, None]
@@ -200,12 +198,16 @@ def _transform_matrix(mat, expected_dim, abtt, *, pre_centered=False):
     if arr.ndim != 2 or arr.shape[1] != expected_dim:
         return None, np.empty(0, dtype=np.int64)
     if len(arr) == 0:
-        return np.empty((0, expected_dim), dtype=np.float32), np.empty(0, dtype=np.int64)
+        return np.empty((0, expected_dim), dtype=np.float32), np.empty(
+            0, dtype=np.int64
+        )
     finite = np.all(np.isfinite(arr), axis=1)
     norms = np.linalg.norm(arr, axis=1)
     valid_mask = finite & (norms > 1e-6)
     if not np.any(valid_mask):
-        return np.empty((0, expected_dim), dtype=np.float32), np.empty(0, dtype=np.int64)
+        return np.empty((0, expected_dim), dtype=np.float32), np.empty(
+            0, dtype=np.int64
+        )
     valid_idx = np.flatnonzero(valid_mask)
     work = arr[valid_idx] / norms[valid_idx, None]
     if abtt is not None:
@@ -216,7 +218,9 @@ def _transform_matrix(mat, expected_dim, abtt, *, pre_centered=False):
         p_norms = np.linalg.norm(work, axis=1)
         keep = np.isfinite(p_norms) & (p_norms > 1e-6)
         if not np.any(keep):
-            return np.empty((0, expected_dim), dtype=np.float32), np.empty(0, dtype=np.int64)
+            return np.empty((0, expected_dim), dtype=np.float32), np.empty(
+                0, dtype=np.int64
+            )
         valid_idx = valid_idx[keep]
         work = work[keep] / p_norms[keep, None]
     return work.astype(np.float32), valid_idx
@@ -370,9 +374,9 @@ def nearest_by_vector(
             dists = np.empty(total, dtype=np.uint16)
             for s in range(0, total, _HAMMING_BLOCK):
                 e = min(s + _HAMMING_BLOCK, total)
-                dists[s:e] = lut[
-                    np.bitwise_xor(use_bits[s:e], q_bits[None, :])
-                ].sum(axis=1)
+                dists[s:e] = lut[np.bitwise_xor(use_bits[s:e], q_bits[None, :])].sum(
+                    axis=1
+                )
             if ex_pos >= 0:
                 dists[ex_pos] = 65535
             take_pool = min(rescore, total - (1 if ex_pos >= 0 else 0))
@@ -389,9 +393,9 @@ def nearest_by_vector(
         dists = np.empty(len(pool), dtype=np.uint16)
         for s in range(0, len(pool), _HAMMING_BLOCK):
             e = min(s + _HAMMING_BLOCK, len(pool))
-            dists[s:e] = lut[
-                np.bitwise_xor(use_bits[pool[s:e]], q_bits[None, :])
-            ].sum(axis=1)
+            dists[s:e] = lut[np.bitwise_xor(use_bits[pool[s:e]], q_bits[None, :])].sum(
+                axis=1
+            )
         pick = np.argpartition(dists, rescore)[:rescore]
         cand = pool[pick]
     else:
@@ -467,9 +471,7 @@ def score_centroids(
     d = q.shape[1]
     n = len(idxs)
     abtt = abtt_model(store)
-    pos_mat, pos_valid = _transform_matrix(
-        pos_list, d, abtt, pre_centered=pre_centered
-    )
+    pos_mat, pos_valid = _transform_matrix(pos_list, d, abtt, pre_centered=pre_centered)
     if pos_mat is None:
         return None
     if len(pos_valid) == 0:

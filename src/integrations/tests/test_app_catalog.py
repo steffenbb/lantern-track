@@ -151,7 +151,9 @@ class CatalogTests(CatalogTestCase):
         silo_catalog._bump(silo_catalog.VERSION_KEY)
         self.assertEqual(self.ids(sort="rt", limit="3"), ["m6", "m9", "m3"])
         self.assertEqual(self.ids(sort="imdb", limit="2"), ["m3", "m6"])
-        top = self.get("app_api_catalog", "movie", sort="rt", limit="1").json()["items"][0]
+        top = self.get("app_api_catalog", "movie", sort="rt", limit="1").json()[
+            "items"
+        ][0]
         self.assertEqual(top["ratings"]["rt_critics"], 98)
         # A catalog file made before the columns: sorted as "rating", not an error
         with patch.object(catalog_store.Store, "has_column", return_value=False):
@@ -562,7 +564,9 @@ class SearchMatchingTests(CatalogTestCase):
         self.assertEqual(first["id"], "m21")
         self.assertEqual(first["text"], "Game of Thrones")
         self.assertIn("image", first)
-        self.assertLessEqual(len(data["suggestions"]), app_api.SUGGEST_TITLES + app_api.SUGGEST_PEOPLE)
+        self.assertLessEqual(
+            len(data["suggestions"]), app_api.SUGGEST_TITLES + app_api.SUGGEST_PEOPLE
+        )
         # A person whose name is typed comes first
         people = self.get("app_api_suggest", q="instrukt").json()["suggestions"]
         self.assertEqual(people[0]["kind"], "person")
@@ -570,11 +574,16 @@ class SearchMatchingTests(CatalogTestCase):
 
     def test_hidden_titles_are_not_suggested(self):
         NotInterested.objects.create(user=self.user, media_type="movie", tmdb_id="21")
-        ids = [s["id"] for s in self.get("app_api_suggest", q="game th").json()["suggestions"]]
+        ids = [
+            s["id"]
+            for s in self.get("app_api_suggest", q="game th").json()["suggestions"]
+        ]
         self.assertNotIn("m21", ids)
 
     def test_the_original_title_is_searched_too(self):
-        SiloTitle.objects.filter(content_id="m24").update(title="Money Heist", original_title="La casa de papel")
+        SiloTitle.objects.filter(content_id="m24").update(
+            title="Money Heist", original_title="La casa de papel"
+        )
         silo_catalog._bump(silo_catalog.VERSION_KEY)
         self.assertEqual(self.titles("casa de pa")[0], "m24")
         self.assertEqual(self.titles("money")[0], "m24")

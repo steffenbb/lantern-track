@@ -1262,7 +1262,11 @@ def _group_titles(
         register = {"pq": {"idx": match_idxs, "near": match_sims}}
         with_sql = "WITH pl AS (SELECT idx, near FROM __pq__)"
         join = "JOIN pl USING (idx)"
-    elif len(centre) != 128 or store is None or not catalog_store.has_table_in(store, "title_plot"):
+    elif (
+        len(centre) != 128
+        or store is None
+        or not catalog_store.has_table_in(store, "title_plot")
+    ):
         return []
     else:
         where, params = _skip_sql(
@@ -1271,7 +1275,9 @@ def _group_titles(
             shown,
         )
         # Only the plots of titles in the user's Silo are compared (not the whole catalog)
-        with_sql = "WITH cen AS (SELECT from_json($cv, '[\"DOUBLE\"]')::FLOAT[128] AS cv)"
+        with_sql = (
+            "WITH cen AS (SELECT from_json($cv, '[\"DOUBLE\"]')::FLOAT[128] AS cv)"
+        )
         join = (
             "JOIN (SELECT p.idx, array_inner_product(p.v, cen.cv) AS near FROM c.title_plot p, cen "
             "WHERE p.idx IN (SELECT idx FROM c.visible WHERE user_id = $user_id)) pl USING (idx)"
@@ -1766,7 +1772,11 @@ def for_two(user, friend, limit=ROW_SIZE):
             break
         except Exception:
             if _attempt == 1:
-                logger.warning("for_two: friend score table evicted twice for %s", friend.id, exc_info=True)
+                logger.warning(
+                    "for_two: friend score table evicted twice for %s",
+                    friend.id,
+                    exc_info=True,
+                )
                 return []
     if not their_rows:
         return []
@@ -1914,7 +1924,11 @@ def why(user, title, ctx=None, limit=5):
                 points.append(label)
             if len(points) == limit:
                 break
-    if store is not None and len(points) < limit and catalog_store.has_table_in(store, "title_tags"):
+    if (
+        store is not None
+        and len(points) < limit
+        and catalog_store.has_table_in(store, "title_tags")
+    ):
         try:
             tag_rows = store.rows(
                 """

@@ -95,9 +95,7 @@ class DaypartTests(SimpleTestCase):
     def test_plain_names_before_the_taste_is_known(self):
         self.assertEqual(app_wave2.plain_name("Til dig"), "Populært i Silo")
         self.assertEqual(app_wave2.plain_name("Film til dig"), "Populære film")
-        self.assertEqual(
-            app_wave2.plain_name("Nyt på Silo til dig"), "Nyt på Silo"
-        )
+        self.assertEqual(app_wave2.plain_name("Nyt på Silo til dig"), "Nyt på Silo")
         self.assertEqual(app_wave2.plain_name("Top 10 i dag"), "Top 10 i dag")
 
 

@@ -329,8 +329,12 @@ def build(source, out, memory_mb=128, threads=1):
             "links": con.execute("SELECT count(*) FROM links").fetchone()[0],
             "plots": con.execute("SELECT count(*) FROM title_plot").fetchone()[0],
             "plots_q8": con.execute("SELECT count(*) FROM title_plot_q8").fetchone()[0],
-            "lexical_terms": con.execute("SELECT count(*) FROM lexical_idf").fetchone()[0],
-            "lexical_postings": con.execute("SELECT count(*) FROM title_lexical").fetchone()[0],
+            "lexical_terms": con.execute("SELECT count(*) FROM lexical_idf").fetchone()[
+                0
+            ],
+            "lexical_postings": con.execute(
+                "SELECT count(*) FROM title_lexical"
+            ).fetchone()[0],
             "rated": con.execute("SELECT count(*) FROM title_ml").fetchone()[0],
             "cowatch": con.execute("SELECT count(*) FROM title_cw").fetchone()[0],
             "next": con.execute("SELECT count(*) FROM title_next").fetchone()[0],
@@ -544,9 +548,7 @@ def _tags(con, path, checks_path, evidence=None):
         else:
             short = _shorten(con, body["v"]) if (body and has_legacy) else None
             if short is None:
-                z_cte = (
-                    "z AS (SELECT NULL::INTEGER AS idx, NULL::DOUBLE AS z WHERE false), "
-                )
+                z_cte = "z AS (SELECT NULL::INTEGER AS idx, NULL::DOUBLE AS z WHERE false), "
             else:
                 z_cte = (
                     f"s AS (SELECT idx, array_inner_product(v, $short::FLOAT[{PLOT_DIMS}]) AS sim FROM title_plot), "
@@ -615,7 +617,9 @@ def _tags(con, path, checks_path, evidence=None):
             )
             con.execute("DROP TABLE checks")
     # Order by (tag, idx) so DuckDB 2.0 min-max zonemaps prune row groups on IN filters
-    con.execute("CREATE TEMP TABLE tags_sorted AS SELECT * FROM title_tags ORDER BY tag, idx")
+    con.execute(
+        "CREATE TEMP TABLE tags_sorted AS SELECT * FROM title_tags ORDER BY tag, idx"
+    )
     con.execute("DROP TABLE title_tags")
     con.execute("CREATE TABLE title_tags AS SELECT * FROM tags_sorted")
     con.execute("DROP TABLE tags_sorted")
@@ -1217,7 +1221,9 @@ def _lexical(con):
         SELECT idx, sum(raw_tf) AS dl FROM scratch.lex_raw GROUP BY idx
         """
     )
-    avgdl = con.execute("SELECT coalesce(avg(dl), 1.0) FROM scratch.lex_dl").fetchone()[0]
+    avgdl = con.execute("SELECT coalesce(avg(dl), 1.0) FROM scratch.lex_dl").fetchone()[
+        0
+    ]
     con.execute(
         f"""
         INSERT INTO title_lexical

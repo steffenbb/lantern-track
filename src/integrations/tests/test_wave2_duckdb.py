@@ -34,9 +34,7 @@ class DuckDbV2UpgradeTests(SimpleTestCase):
             con2 = duckdb.connect(str(db_path), read_only=True)
             rows = con2.execute("SELECT id, title FROM items ORDER BY id").fetchall()
             con2.close()
-            self.assertEqual(
-                rows, [(1, "Dune"), (2, "Arrival"), (3, "Blade Runner")]
-            )
+            self.assertEqual(rows, [(1, "Dune"), (2, "Arrival"), (3, "Blade Runner")])
 
             # Second call is a no-op
             again = duckdb_compat.upgrade_to_v2(str(db_path), min_spare_bytes=0)
@@ -72,9 +70,7 @@ class LexicalBm25Tests(SimpleTestCase):
             "original_title VARCHAR, keywords VARCHAR[], ml_tags VARCHAR[], "
             "genres VARCHAR[], overview VARCHAR, overview_da VARCHAR)"
         )
-        con.execute(
-            "CREATE TABLE title_tags (idx INTEGER, tag VARCHAR, keep BOOLEAN)"
-        )
+        con.execute("CREATE TABLE title_tags (idx INTEGER, tag VARCHAR, keep BOOLEAN)")
         con.execute(
             "CREATE TABLE title_people (idx INTEGER, role VARCHAR, pos INTEGER, name VARCHAR)"
         )
@@ -106,9 +102,7 @@ class LexicalBm25Tests(SimpleTestCase):
             ],
         )
         con.execute("INSERT INTO title_tags VALUES (0, 'krimi', true)")
-        con.execute(
-            "INSERT INTO title_people VALUES (0, 'd', 1, 'Denis Villeneuve')"
-        )
+        con.execute("INSERT INTO title_people VALUES (0, 'd', 1, 'Denis Villeneuve')")
         catalog_build._lexical(con)
 
         self.assertGreater(
@@ -123,14 +117,19 @@ class LexicalBm25Tests(SimpleTestCase):
         con.close()
 
         fake_store = mock.Mock()
-        fake_store.has_table.side_effect = lambda name: name in {
-            "title_lexical",
-            "lexical_idf",
-            "title_tags",
-        }
+        fake_store.has_table.side_effect = lambda name: (
+            name
+            in {
+                "title_lexical",
+                "lexical_idf",
+                "title_tags",
+            }
+        )
         fake_store.memo.side_effect = lambda _k, fn: fn()
         with (
-            mock.patch.object(mood_search.catalog_store, "get", return_value=fake_store),
+            mock.patch.object(
+                mood_search.catalog_store, "get", return_value=fake_store
+            ),
             mock.patch.object(mood_search, "_nearest_q8", return_value=None),
             mock.patch.object(mood_search, "_vector", return_value=None),
             mock.patch.object(

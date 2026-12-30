@@ -434,9 +434,7 @@ def kept_section(user, name, key=""):
         cache.set(cache_key, kept, ttl)
     if name == "preset" and key == "planlagt":
         return kept  # the user's own planned titles: nothing to take out
-    return opdag_snapshot.drop_done(
-        kept, ctx if opdag_snapshot.FROZEN.get() else None
-    )
+    return opdag_snapshot.drop_done(kept, ctx if opdag_snapshot.FROZEN.get() else None)
 
 
 # In page order: what shows first is ready first
