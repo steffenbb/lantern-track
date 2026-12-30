@@ -142,7 +142,7 @@ class LexicalBm25Tests(SimpleTestCase):
         self.assertIn("title_lexical", planned["join"])
         self.assertIn("lex_terms", planned["params"])
         self.assertIn("lx.rk", planned["order"])
-        self.assertFalse(planned["simple"])
+        self.assertTrue(planned["simple"])
 
 
 class GenPageSequenceTests(SimpleTestCase):

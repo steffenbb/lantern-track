@@ -108,7 +108,8 @@ class TitleExtrasTests(MoreTestCase):
             data["studios"][0]["logo"], "https://image.tmdb.org/t/p/w300/l.png"
         )
         self.assertEqual(
-            data["networks"], [{"id": "network-1", "name": "HBO", "logo": None}]
+            data["networks"],
+            [{"id": "network-1", "name": "HBO", "logo": None, "country": "US"}],
         )
         series = data["collection_box"]
         self.assertEqual(series["seen"], 1)
@@ -462,7 +463,9 @@ class SearchMoreTests(MoreTestCase):
             "score": 0.97,
         }
         with (
-            patch("integrations.app_api.search_titles", return_value=[title("f1")]),
+            patch(
+                "integrations.app_api._search_titles_fast", return_value=[title("f1")]
+            ),
             patch.object(app_more, "search_people", return_value=[person]),
             patch.object(
                 app_more,
@@ -479,7 +482,7 @@ class SearchMoreTests(MoreTestCase):
             ),
             patch.object(app_more, "search_genres", return_value=[]),
             patch.object(
-                app_more, "_photos", return_value={"1019": "https://img/p.jpg"}
+                app_more, "_photos_cached", return_value={"1019": "https://img/p.jpg"}
             ),
             patch(
                 "integrations.silo_catalog.by_person",
@@ -499,11 +502,13 @@ class SearchMoreTests(MoreTestCase):
     def test_an_exact_title_wins_over_a_person(self):
         person = {"tmdb_id": "1", "name": "Title f1", "count": 1, "score": 1.0}
         with (
-            patch("integrations.app_api.search_titles", return_value=[title("f1")]),
+            patch(
+                "integrations.app_api._search_titles_fast", return_value=[title("f1")]
+            ),
             patch.object(app_more, "search_people", return_value=[person]),
             patch.object(app_more, "search_collections", return_value=[]),
             patch.object(app_more, "search_genres", return_value=[]),
-            patch.object(app_more, "_photos", return_value={}),
+            patch.object(app_more, "_photos_cached", return_value={}),
         ):
             data = self.get("app_api_search", user="Steffen", q="title f1").json()
         self.assertEqual(data["top"]["kind"], "title")

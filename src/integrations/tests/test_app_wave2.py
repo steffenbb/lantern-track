@@ -65,22 +65,26 @@ class DaypartTests(SimpleTestCase):
             self.assertIs(silo_rows_more.occasion_for(), silo_rows_more.OCCASIONS[4])
 
     def test_occasion_titles(self):
-        ctx = discover.Context()
-        self.assertEqual(
-            app_wave2.occasion_title("X", ctx, at(25, 21)), "Udvalgt til din fredag"
-        )
-        ctx.genres = {"family": 0.5}
-        self.assertEqual(
-            app_wave2.occasion_title("X", ctx, at(25, 18)), "Fredag aften med familien"
-        )
-        self.assertEqual(
-            app_wave2.occasion_title("X", ctx, at(27, 14)), "Til en stille søndag"
-        )
-        self.assertEqual(app_wave2.occasion_title("X", ctx, at(27, 20)), "Søndagsfilm")
-        self.assertEqual(app_wave2.occasion_title("X", ctx, at(22, 20)), "X")
-        self.assertEqual(
-            app_wave2.occasion_reason(at(25, 21)), "Udvalgt til din fredagaften"
-        )
+        with translation.override("da"):
+            ctx = discover.Context()
+            self.assertEqual(
+                app_wave2.occasion_title("X", ctx, at(25, 21)), "Udvalgt til din fredag"
+            )
+            ctx.genres = {"family": 0.5}
+            self.assertEqual(
+                app_wave2.occasion_title("X", ctx, at(25, 18)),
+                "Fredag aften med familien",
+            )
+            self.assertEqual(
+                app_wave2.occasion_title("X", ctx, at(27, 14)), "Til en stille søndag"
+            )
+            self.assertEqual(
+                app_wave2.occasion_title("X", ctx, at(27, 20)), "Søndagsfilm"
+            )
+            self.assertEqual(app_wave2.occasion_title("X", ctx, at(22, 20)), "X")
+            self.assertEqual(
+                app_wave2.occasion_reason(at(25, 21)), "Udvalgt til din fredagaften"
+            )
 
     def test_short_comfort_and_weekend(self):
         self.assertTrue(app_wave2.short_evening(at(22, 19)))
@@ -93,10 +97,11 @@ class DaypartTests(SimpleTestCase):
         self.assertIs(silo_rows_more.occasion_for(at(22, 16)), silo_rows_more.DAYTIME)
 
     def test_plain_names_before_the_taste_is_known(self):
-        self.assertEqual(app_wave2.plain_name("Til dig"), "Populært i Silo")
-        self.assertEqual(app_wave2.plain_name("Film til dig"), "Populære film")
-        self.assertEqual(app_wave2.plain_name("Nyt på Silo til dig"), "Nyt på Silo")
-        self.assertEqual(app_wave2.plain_name("Top 10 i dag"), "Top 10 i dag")
+        with translation.override("da"):
+            self.assertEqual(app_wave2.plain_name("Til dig"), "Populært i Silo")
+            self.assertEqual(app_wave2.plain_name("Film til dig"), "Populære film")
+            self.assertEqual(app_wave2.plain_name("Nyt på Silo til dig"), "Nyt på Silo")
+            self.assertEqual(app_wave2.plain_name("Top 10 i dag"), "Top 10 i dag")
 
 
 class WaveRowTests(AppApiTestCase):
