@@ -39,7 +39,7 @@ _WORD_SPLIT_RE = re.compile(r"[^a-z0-9]+")
 try:
     from rapidfuzz import fuzz as _rf_fuzz  # type: ignore[import-not-found]
     from rapidfuzz import process as _rf_process  # type: ignore[import-not-found]
-    from rapidfuzz.distance import JaroWinkler as _rf_jw  # type: ignore[import-not-found]
+    from rapidfuzz.distance import JaroWinkler as _rf_jw  # type: ignore[import-not-found]  # noqa: N813
 
     _HAS_RAPIDFUZZ = True
 except Exception:  # noqa: BLE001

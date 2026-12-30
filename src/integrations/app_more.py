@@ -198,6 +198,7 @@ def collection_box_json(user, collection_id, current_tmdb_id=None, ctx=None):
 def brands_of(content_id):
     """(studios, networks) of a title as [{"id", "name", "logo"}] (SiloTitle.brands)."""
     from django.core.cache import cache
+
     from users.models import SiloTitle
 
     key = f"title-brands:v2:{content_id}"
@@ -1508,8 +1509,6 @@ _photo_executor = __import__("concurrent.futures").futures.ThreadPoolExecutor(
 
 def _photos_cached(query):
     """Return cached {tmdb person id: photo} immediately; warm missing ones in background."""
-    import threading
-
     from django.core.cache import cache
 
     q = fold(query)
@@ -1737,8 +1736,7 @@ def brand_page(user, brand_id, size=BRAND_ROW_SIZE):
     titles = [t for t in titles if t.content_id not in hidden]
     if not titles:
         return None
-    if true_total < len(titles):
-        true_total = len(titles)
+    true_total = max(true_total, len(titles))
 
     # Studio user stats: seen count and personal average rating.
     seen_titles = [t for t in titles if (t.media_type, str(t.tmdb_id)) in ctx.seen]

@@ -34,13 +34,13 @@ def _parse_retry_after(header_value: str | None) -> int:
     if raw.isdigit():
         return max(10, min(MAX_BACKOFF_SECONDS, int(raw)))
     try:
-        from email.utils import parsedate_to_datetime
         import time
+        from email.utils import parsedate_to_datetime
 
         target = parsedate_to_datetime(raw).timestamp()
         delta = int(target - time.time())
         return max(10, min(MAX_BACKOFF_SECONDS, delta))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return DEFAULT_BACKOFF_SECONDS
 
 
@@ -157,7 +157,7 @@ def _fetch_and_cache(pid: str, lang_code: str, key: str) -> list[dict]:
             found.append({"award": award_label, "work": work_label, "year": year})
         found.sort(key=lambda item: (_priority(item["award"]), -(item["year"] or 0), item["award"]))
         found = found[:MAX_AWARDS]
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         if isinstance(exc, TimeoutError) or type(exc).__name__ in {
             "Timeout",
             "ReadTimeout",
@@ -177,7 +177,7 @@ _executor = None
 
 
 def _warm_async(pid: str, lang_code: str, key: str) -> None:
-    global _executor
+    global _executor  # noqa: PLW0603
     from concurrent.futures import ThreadPoolExecutor
 
     if _in_cooldown():
@@ -196,11 +196,11 @@ def _warm_async(pid: str, lang_code: str, key: str) -> None:
 
     try:
         _executor.submit(_run)
-    except Exception:
+    except Exception:  # noqa: BLE001
         cache.delete(inflight_key)
 
 
-def awards(tmdb_person_id: str | int, lang: str = "da", blocking: bool = False) -> list[dict]:
+def awards(tmdb_person_id: str | int, lang: str = "da", blocking: bool = False) -> list[dict]:  # noqa: FBT001
     """Return a list of {award, work, year} dicts for a TMDB person ID.
 
     When blocking=False (default), returns [] immediately on cache miss and

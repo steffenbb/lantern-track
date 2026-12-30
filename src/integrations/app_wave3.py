@@ -28,7 +28,6 @@ import logging
 import random
 from datetime import timedelta
 
-from django.db.models import Avg
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -86,9 +85,9 @@ def stats(user, name):
     movie_scores = list(movies.filter(score__isnull=False).values_list("score", flat=True))
     from app.models import TV
 
-    tv_qs = TV.objects.filter(user=user, end_date__lte=end, score__isnull=False)
+    tv_qs = TV.objects.filter(user=user, score__isnull=False)
     if start is not None:
-        tv_qs = tv_qs.filter(end_date__gte=start)
+        tv_qs = tv_qs.filter(item__media_id__in=set(series_ids))
     tv_scores = list(tv_qs.values_list("score", flat=True))
     all_scores = movie_scores + tv_scores
     average = (sum(all_scores) / len(all_scores)) if all_scores else None

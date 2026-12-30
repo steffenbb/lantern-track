@@ -99,6 +99,9 @@ class IntegrationTest(StaticLiveServerTestCase):
         expect(self.page.locator("#track-tv-1396")).to_contain_text("Score")
         self.page.get_by_label("Status").select_option("Completed")
         self.page.get_by_role("button", name="Add", exact=True).click()
+        expect(self.page.locator("button").filter(has_text="Completed")).to_be_visible(
+            timeout=15000
+        )
         self.page.get_by_role("link", name="TV Shows").click()
         self.page.get_by_role("link", name="Table View").click()
         expect(self.page.locator("tbody")).to_contain_text("62")
@@ -115,6 +118,9 @@ class IntegrationTest(StaticLiveServerTestCase):
         self.page.get_by_role("button", name="Add to tracker").click()
         expect(self.page.locator("#track-season-1396-1")).to_contain_text("Score")
         self.page.get_by_role("button", name="Add", exact=True).click()
+        expect(self.page.locator("#track-season-1396-1")).not_to_be_visible(
+            timeout=15000
+        )
         self.page.get_by_role("link", name="TV Seasons").click()
         self.page.get_by_role("link", name="Table View").click()
         expect(self.page.locator("tbody")).to_contain_text("Completed")

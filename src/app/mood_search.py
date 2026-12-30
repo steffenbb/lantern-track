@@ -1353,7 +1353,7 @@ def plan(text, *, seed_id="", obscurity=""):
             "order": f"({seed_rrf} + {tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
             "join": _combine_join(seed_join, tag_join, lex_join),
             "join_params": join_params,
-            "simple": not bool(tag_join or lex_join),
+            "simple": not bool(tag_join),
         }
     if not words:
         if tag_where:
@@ -1379,7 +1379,7 @@ def plan(text, *, seed_id="", obscurity=""):
         "order": f"({tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
         "join": _combine_join(tag_join, lex_join),
         "join_params": join_params,
-        "simple": not bool(tag_join or lex_join),
+        "simple": not bool(tag_join),
     }
 
 

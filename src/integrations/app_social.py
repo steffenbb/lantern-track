@@ -175,11 +175,14 @@ def list_edit_view(request, list_id):
         form.save()
     extra_fields = []
     rebuild = False
-    if "show_on_home" in body and isinstance(body.get("show_on_home"), bool):
-        if custom_list.show_on_home != body["show_on_home"]:
-            custom_list.show_on_home = body["show_on_home"]
-            extra_fields.append("show_on_home")
-            rebuild = True
+    if (
+        "show_on_home" in body
+        and isinstance(body.get("show_on_home"), bool)
+        and custom_list.show_on_home != body["show_on_home"]
+    ):
+        custom_list.show_on_home = body["show_on_home"]
+        extra_fields.append("show_on_home")
+        rebuild = True
     if "name" in changes and custom_list.show_on_home:
         rebuild = True
     if reparse_prompt and new_prompt is not None:

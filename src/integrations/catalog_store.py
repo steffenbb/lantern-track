@@ -15,6 +15,7 @@ the cache points everyone at it; processes switch on their next look and
 the old file is removed a build later.
 """
 
+import contextlib
 import json
 import logging
 import math
@@ -955,10 +956,8 @@ class Store:
             if timer is not None:
                 timer.cancel()
             for rel in registered:
-                try:
+                with contextlib.suppress(Exception):
                     cursor.unregister(rel)
-                except Exception:  # noqa: BLE001
-                    pass
 
     def rows(self, sql, params=None):
         """All rows of a query, as tuples. A list param is read with strs(), nums() or ints()."""

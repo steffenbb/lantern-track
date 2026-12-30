@@ -1683,7 +1683,7 @@ def build_new_page(user):
     }
 
 
-def _custom_list_rows(user, page, ctx):
+def _custom_list_rows(user, page, ctx):  # noqa: ARG001
     """Build poster rows for the user's show_on_home custom lists matching [page]."""
     from django.db.models import Q
 
@@ -2850,7 +2850,7 @@ def suggest_view(request):
     lang = _lang(request)
     danish = lang != "en"
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8")).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     store = catalog_store.get(user)
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
@@ -2940,7 +2940,7 @@ def search_view(request):
     query = (request.GET.get("q") or "").strip()
     lang = _lang(request)
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8")).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     store = catalog_store.get(user)
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
@@ -2974,8 +2974,6 @@ def search_view(request):
 @require_GET
 def requestable_search_view(request):
     """TMDB movies & shows not visible in the user's Silo yet (including unreleased), as request cards."""
-    from datetime import date
-
     from app import search_all
     from integrations import app_more, silo_title
 
@@ -2988,7 +2986,7 @@ def requestable_search_view(request):
         return JsonResponse({"query": query, "results": []})
 
     folded = app_more.fold(query)
-    q_hash = hashlib.sha1(folded.encode("utf-8")).hexdigest()[:20]
+    q_hash = hashlib.sha1(folded.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
     cache_key = f"app-api:search-req:v1:{user.id}:{vis_stamp}:{lang}:{q_hash}"
     cached = cache.get(cache_key)
@@ -3022,7 +3020,7 @@ def requestable_search_view(request):
     except Exception:
         logger.debug("my_requests for requestable search failed", exc_info=True)
 
-    today = date.today().isoformat()
+    today = timezone.localdate().isoformat()
     cards = []
     for r in raw:
         mt = r["media_type"]
@@ -3078,7 +3076,7 @@ def _mood_chips(text, mood_search, parsed=None, lang="da"):
     if parsed is None:
         try:
             found = mood_search.understand(text) or {}
-        except Exception:
+        except Exception:  # noqa: BLE001
             return []
     else:
         found = parsed
@@ -3107,7 +3105,7 @@ def _mood_chips(text, mood_search, parsed=None, lang="da"):
     if found.get("max_minutes"):
         try:
             m = int(found["max_minutes"])
-            chips.append({"key": "max_minutes", "label": f"{'Under' if da else 'Under'} {m} min", "value": str(m)})
+            chips.append({"key": "max_minutes", "label": f"Under {m} min", "value": str(m)})
         except (TypeError, ValueError):
             pass
     elif found.get("length"):
@@ -3159,7 +3157,7 @@ def mood_view(request):
     store_name = getattr(store, "name", "") if store is not None else ""
     vis_stamp = cache.get(silo_catalog.VISIBLE_VERSION_KEY.format(user_id=user.id)) or 0
     norm_text = " ".join(text.lower().split())
-    q_hash = hashlib.sha1(norm_text.encode("utf-8")).hexdigest()[:20]
+    q_hash = hashlib.sha1(norm_text.encode("utf-8"), usedforsecurity=False).hexdigest()[:20]
     cache_key = f"app-api:mood:v3:{user.id}:{store_name}:{vis_stamp}:{lang}:{media_type or 'all'}:{seen}:{q_hash}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -3172,7 +3170,7 @@ def mood_view(request):
         query["seen"] = "1"
     try:
         found = mood_search.understand(text) or {}
-    except Exception:
+    except Exception:  # noqa: BLE001
         found = {}
     filters = discover.Filters.from_query(query)
     cards, total = discover.results(user, filters)

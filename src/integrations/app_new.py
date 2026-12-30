@@ -241,7 +241,7 @@ def _tmdb_coming(kind, genre_ids):
     import hashlib
 
     raw_params = str(sorted(params.items())).encode("utf-8")
-    p_hash = hashlib.sha1(raw_params).hexdigest()[:20]
+    p_hash = hashlib.sha1(raw_params, usedforsecurity=False).hexdigest()[:20]
     key = f"app-upcoming-taste-{kind}-{p_hash}"
     answer = cache.get(key)
     if answer is None:
