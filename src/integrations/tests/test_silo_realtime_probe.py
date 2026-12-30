@@ -61,7 +61,7 @@ class RealtimeProbeTests(TestCase):
         """Account keys work here; no test key is left in Silo."""
         fake = FakeSilo()
         with patch("integrations.silo_onboard.requests.request", side_effect=fake):
-            rows = silo_realtime_probe.run("alex", "pw")
+            rows = silo_realtime_probe.run("steffen", "pw")
         by_name = {row["name"]: row for row in rows}
         self.assertFalse(by_name["Login-session"]["ok"])
         self.assertFalse(by_name["Profilnøgle med sync-rettigheder (som i dag)"]["ok"])
@@ -84,5 +84,5 @@ class RealtimeProbeTests(TestCase):
             patch("integrations.silo_onboard.requests.request", side_effect=broken),
             self.assertRaises(RuntimeError),
         ):
-            silo_realtime_probe.run("alex", "pw")
+            silo_realtime_probe.run("steffen", "pw")
         self.assertEqual(fake.keys, {})

@@ -25,6 +25,37 @@ def _key(query, page, adult):
     return f"search-all-{digest}-{page}-{int(adult)}"
 
 
+def _is_unreleased(release_date, today=None):
+    """True when a TMDB release_date / first_air_date is in the future."""
+    raw = str(release_date or "").strip()
+    if not raw:
+        return False
+    from django.utils import timezone
+
+    today = today or timezone.localdate().isoformat()
+    if len(raw) >= 10 and raw[4] == "-" and raw[7] == "-":
+        return raw[:10] > today
+    if len(raw) >= 4 and raw[:4].isdigit():
+        return raw[:4] > today[:4]
+    return False
+
+
+def _with_unreleased(payload):
+    """Return a copy of payload with fresh is_unreleased flags on movie/tv results."""
+    from django.utils import timezone
+
+    today = timezone.localdate().isoformat()
+    results = []
+    for item in payload.get("results") or ():
+        if item.get("kind") in ("movie", "tv"):
+            results.append(
+                {**item, "is_unreleased": _is_unreleased(item.get("release_date"), today)}
+            )
+        else:
+            results.append(item)
+    return {**payload, "results": results}
+
+
 def search(query, page=1, *, adult=False):
     """{"results": [{"kind", ...}], "page", "total_pages"} for a query; kinds movie, tv and person."""
     query = " ".join((query or "").split())
@@ -33,7 +64,7 @@ def search(query, page=1, *, adult=False):
     key = _key(query, page, adult)
     found = cache.get(key)
     if found is not None:
-        return found
+        return _with_unreleased(found)
     params = {**tmdb.base_params, "query": query, "page": page}
     if adult:
         params["include_adult"] = "true"
@@ -56,7 +87,14 @@ def search(query, page=1, *, adult=False):
                     "media_type": kind,
                     "title": tmdb.get_title(entry),
                     "image": tmdb.get_image_url(entry.get("poster_path")),
+                    "backdrop": f"https://image.tmdb.org/t/p/w780{entry['backdrop_path']}"
+                    if entry.get("backdrop_path")
+                    else "",
+                    "release_date": entry.get("release_date")
+                    or entry.get("first_air_date")
+                    or "",
                     "release_year": tmdb.get_release_year(entry),
+                    "overview": (entry.get("overview") or "")[:300],
                     "popularity": entry.get("popularity") or 0,
                 }
             )
@@ -85,7 +123,7 @@ def search(query, page=1, *, adult=False):
         "total_pages": answer.get("total_pages") or 0,
     }
     cache.set(key, found, SEARCH_SECONDS)
-    return found
+    return _with_unreleased(found)
 
 
 def _name(result):
@@ -126,7 +164,7 @@ def counts(results):
 
 
 def with_silo(results):
-    """The results, film and series ones marked in_silo when Silo has them."""
+    """The results, film and series ones marked in_silo when Silo's Silo has them."""
     from integrations import silo_catalog
 
     keys = [

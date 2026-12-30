@@ -15,7 +15,7 @@ from users.tests.test_mail import FakeResponse
     SITE_URL="https://t.example",
     BOOKS_URL="https://book.example",
 )
-class SiloBooksTests(DanishTestCase):
+class LanternBooksTests(DanishTestCase):
     def setUp(self):
         users = get_user_model().objects
         self.anna = users.create_user(
@@ -63,7 +63,7 @@ class SiloBooksTests(DanishTestCase):
             self.assertEqual(mail_jobs.books_announcement(), 1)
         self.assertEqual(post.call_count, 1)
 
-    def test_the_welcome_mail_links_to_silobooks(self):
+    def test_the_welcome_mail_links_to_lantern_books(self):
         with mock.patch(
             "users.mail.requests.post", return_value=FakeResponse()
         ) as post:
@@ -87,7 +87,7 @@ class SiloBooksTests(DanishTestCase):
         self.client.post(reverse("dismiss_books_prompt"))
         self.assertFalse(self.client.get(reverse("home")).context["show_books"])
 
-    def test_following_the_card_opens_silobooks_and_hides_it(self):
+    def test_following_the_card_opens_lantern_books_and_hides_it(self):
         get_user_model().objects.filter(id=self.anna.id).update(books_prompt_done=False)
         self.client.force_login(self.anna)
         response = self.client.get(reverse("open_books"))

@@ -324,6 +324,11 @@ class User(AbstractUser):
     )
 
     # Tracking settings
+    include_specials = models.BooleanField(
+        default=True,
+        help_text="Count specials towards TV show status and list them as seasons",
+    )
+
     quick_watch_date = models.CharField(
         max_length=20,
         default=QuickWatchDateChoices.CURRENT_DATE,
@@ -442,6 +447,12 @@ class User(AbstractUser):
         default=generate_token,
         help_text=_("Token for external integrations"),
     )
+    calendar_token = models.CharField(
+        max_length=32,
+        unique=True,
+        default=generate_token,
+        help_text=_("Read-only token for the calendar link"),
+    )
     plex_usernames = models.TextField(
         blank=True,
         help_text=_("Comma-separated list of Plex usernames for webhook matching"),
@@ -478,7 +489,7 @@ class User(AbstractUser):
     weekly_digest_enabled = models.BooleanField(default=True)
     # The Home card asking for an email address was closed for good
     email_prompt_dismissed = models.BooleanField(default=False)
-    # The Home card about SiloBooks was closed or followed (stays gone on
+    # The Home card about Lantern Books was closed or followed (stays gone on
     # every device). Done from the start for new users: their welcome mail
     # has the link; users from before it came get the card (migration 0098)
     books_prompt_done = models.BooleanField(default=True)
@@ -492,7 +503,7 @@ class User(AbstractUser):
     # Push notifications to the installed app, by kind
     push_episodes = models.BooleanField(default=True)
     push_silo = models.BooleanField(default=True)
-    # SiloTrack's own rows on the Silo start screen, kept up to date daily
+    # Lantern Track's own rows on the Silo start screen, kept up to date daily
     silo_rows = models.BooleanField(default=True)
     push_friends = models.BooleanField(default=True)
     permission_mails_sent = models.PositiveSmallIntegerField(default=0)
@@ -746,6 +757,7 @@ class User(AbstractUser):
             "steam": "Import from Steam",
             "imdb": "Import from IMDB",
             "goodreads": "Import from GoodReads",
+            "netflix": "Import from Netflix",
         }
 
         # Reverse mapping to get source from task name
@@ -815,9 +827,10 @@ class User(AbstractUser):
         }
 
     def regenerate_token(self):
-        """Regenerate the user's token."""
+        """Regenerate the user's integrations and calendar tokens."""
         self.token = generate_token()
-        self.save(update_fields=["token"])
+        self.calendar_token = generate_token()
+        self.save(update_fields=["token", "calendar_token"])
 
 
 class SiloUnmatched(models.Model):
@@ -858,7 +871,7 @@ class SiloOnboarding(models.Model):
     """A welcome link for a Silo user, made by an admin; it works for 7 days.
 
     The page shows the user's login, how to start watching, and that their
-    SiloTrack account is ready. The password is only kept (encrypted)
+    Lantern Track account is ready. The password is only kept (encrypted)
     while the link works, and only if the admin chose to show it.
     """
 
@@ -870,7 +883,7 @@ class SiloOnboarding(models.Model):
     )
     silo_username = models.CharField(max_length=150)
     password = models.TextField(blank=True, default="")
-    # True when this link's setup made the SiloTrack account, so the
+    # True when this link's setup made the Lantern Track account, so the
     # account's password is the Silo password
     account_created = models.BooleanField(default=False)
     # Silo's "Connect apps" details for Jellyfin apps, read at setup
@@ -952,7 +965,7 @@ class SiloPreset(models.Model):
 
 
 class SiloManagerLogin(models.Model):
-    """The Silo organization admin login SiloTrack uses; one row.
+    """The Silo organization admin login Lantern Track uses; one row.
 
     The password is encrypted with a key made from the server's SECRET, which
     is not in the database or its backups. Pages never show it; admins can
@@ -992,7 +1005,7 @@ class SiloManagerLogin(models.Model):
 
 
 class SiloPersonalLibraries(models.Model):
-    """Libraries SiloTrack gave one Silo person outside their group.
+    """Libraries Lantern Track gave one Silo person outside their group.
 
     Silo keeps the real setting (the person's own access group); this
     remembers what was chosen and where their profiles were before.
@@ -1199,10 +1212,25 @@ class SiloTitle(models.Model):
     trakt_at = models.DateTimeField(null=True, blank=True)
     # TMDB's Danish texts, shown when the page is in Danish (title only for Danish titles)
     title_da = models.CharField(max_length=500, blank=True, default="")
+    # The title in its own language ("Druk", "La casa de papel"), for search
+    original_title = models.CharField(max_length=500, blank=True, default="")
+    # TMDB's logo; a Danish title's own Danish logo and poster (image) when TMDB has them
+    logo = models.URLField(max_length=500, blank=True, default="")
+    art_at = models.DateTimeField(null=True, blank=True)  # when the original title and art were read
     overview_da = models.TextField(blank=True, default="")
     translated_at = models.DateTimeField(null=True, blank=True)
     # Our own Danish plot text (integrations.danish_plots), for titles TMDB has none for
     overview_ai = models.TextField(blank=True, default="")
+    # TMDB's production companies (films) and networks (series):
+    # [["company-923" | "network-213", name, logo URL or "", country or ""]]
+    brands = models.JSONField(default=list, blank=True)
+    brands_at = models.DateTimeField(null=True, blank=True)  # when brands were read
+    # Silo's own ratings of the title (its catalog cards: rating_imdb, rating_tmdb,
+    # rating_rt_critic, rating_rt_audience), for the apps' rating chips and sorts
+    imdb_rating = models.FloatField(null=True, blank=True)  # 0-10
+    tmdb_rating = models.FloatField(null=True, blank=True)  # 0-10
+    rt_critics = models.PositiveSmallIntegerField(null=True, blank=True)  # Tomatometer %
+    rt_audience = models.PositiveSmallIntegerField(null=True, blank=True)  # Popcornmeter %
 
     class Meta:
         """Looked up by TMDB id."""
@@ -1232,11 +1260,11 @@ class SiloVisible(models.Model):
 
 
 class SiloCollection(models.Model):
-    """A personal Silo collection SiloTrack keeps up to date.
+    """A personal Silo collection Lantern Track keeps up to date.
 
     kind is one of the managed rows ("foryou", "because", "friends",
     "season", "top"), a library page's "Til dig" row ("foryou-movie",
-    "foryou-tv") or "list" for a SiloTrack list shown in Silo (key is
+    "foryou-tv") or "list" for a Lantern Track list shown in Silo (key is
     the list id).
     members is what both sides held after the last sync, so a change on
     either side can be told apart from one on the other.

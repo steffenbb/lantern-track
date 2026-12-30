@@ -35,9 +35,9 @@ def fake_silo(profiles, scope_status=None):
     return request
 
 
-ONE_PROFILE = [{"id": "p1", "name": "Alex", "has_pin": False}]
+ONE_PROFILE = [{"id": "p1", "name": "Steffen", "has_pin": False}]
 TWO_PROFILES = [
-    {"id": "p1", "name": "Alex", "has_pin": False},
+    {"id": "p1", "name": "Steffen", "has_pin": False},
     {"id": "p2", "name": "Kids", "has_pin": True},
 ]
 
@@ -71,10 +71,10 @@ class SiloConnectionTests(TestCase):
         self.assertNotEqual(self.user.silo_api_key, "sa_secret")
         self.assertEqual(helpers.decrypt(self.user.silo_api_key), "sa_secret")
         self.assertEqual(self.user.silo_profile_id, "p1")
-        self.assertEqual(self.user.silo_profile_name, "Alex")
+        self.assertEqual(self.user.silo_profile_name, "Steffen")
         self.assertIsNotNone(self.user.silo_connected_at)
         self.assertTrue(
-            self.messages(response)[0].startswith("Connected to Silo as Alex.")
+            self.messages(response)[0].startswith("Connected to Silo as Steffen.")
         )
 
         # Scope probes carry the chosen profile and the key.

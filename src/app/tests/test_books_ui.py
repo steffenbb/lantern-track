@@ -39,14 +39,14 @@ ROW = {
 }
 
 
-@override_settings(SILOTRACK_BOOK_SECRET="s", BOOKS_URL="https://book.example")
+@override_settings(LANTERN_BOOK_SECRET="s", BOOKS_URL="https://book.example")
 class BookHomeTests(TestCase):
     """The "Lyt eller læs" row from the book app."""
 
     def setUp(self):
         cache.clear()
         self.user = get_user_model().objects.create_user(
-            username="alex_u", password="x", silo_username="Alex"
+            username="sb", password="x", silo_username="Steffen"
         )
 
     @patch(
@@ -63,7 +63,7 @@ class BookHomeTests(TestCase):
             args, ("POST", "https://book.example/api/integration/home-row")
         )
         self.assertEqual(kwargs["headers"]["Authorization"], "Bearer s")
-        self.assertEqual(kwargs["json"]["silo_username"], "Alex")
+        self.assertEqual(kwargs["json"]["silo_username"], "Steffen")
         self.assertEqual(book_home.row(self.user)[0]["title"], "Pigen")
         self.assertFalse(book_home.row_is_stale(self.user))
 

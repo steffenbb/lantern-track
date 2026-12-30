@@ -3,7 +3,7 @@ name: Docker Image
 on:
   workflow_dispatch:
   # Images are published from main and from v* release tags. The dev branch
-  # mirrors upstream Yamtrack untouched and must never publish a SiloTrack image.
+  # mirrors upstream Yamtrack untouched and must never publish a Lantern Track image.
   push:
     branches:
       - "main"
@@ -15,7 +15,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: steffenbb/lantern-track
 
 jobs:
   test:
@@ -83,7 +83,7 @@ jobs:
       - name: Check login page is served
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8000/accounts/login/ \
-            | grep -q "SiloTrack"
+            | grep -q "Lantern Track"
 
       - name: Check static files are served
         run: |

@@ -8,7 +8,7 @@ the catalog's links), plays (how often it is watched again), on how many
 lists it is and how many collect it. Plus Trakt's charts (trending, most
 watched this week, most played this month, most anticipated) for the scores'
 "hot now", "Top 10 i dag" and "Hot lige nu". Two or three calls a title, a few at a
-time, paced together just under Trakt's 1000 calls per 5 minutes: the whole
+time, paced together just under Trakt's 500 calls per 5 minutes: the whole
 catalog in about two days, then each title again every AGAIN_DAYS.
 """
 
@@ -47,7 +47,7 @@ def _seconds_to_next_start(now=None):
     return (start - now).total_seconds()
 
 
-CALL_GAP = 0.32  # seconds between calls, all readers together: 940 in 5 minutes, under Trakt's 1000
+CALL_GAP = 0.62  # seconds between calls, all readers together: ~484 in 5 minutes, under Trakt's 500 (Oct 2026)
 READERS = 3  # titles read at a time, so Trakt's answer time does not slow the pace
 STATS_MIN_VOTES = (
     5  # fewer votes on Trakt: its watcher numbers are too small to say anything
@@ -133,7 +133,7 @@ def session():
             "Content-Type": "application/json",
             "trakt-api-version": "2",
             "trakt-api-key": client_id(),
-            "User-Agent": "SiloTrack",
+            "User-Agent": "Lantern Track",
         }
     )
     return found
@@ -259,7 +259,7 @@ def charts_now():
 
 
 def _due(limit):
-    """Content ids to read next: titles someone on SiloTrack tracks first, then the best known."""
+    """Content ids to read next: titles someone on Silo tracks first, then the best known."""
     from integrations import silo_catalog
     from users.models import SiloTitle
 

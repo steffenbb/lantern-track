@@ -22,13 +22,13 @@ class AdminLayoutTests(TestCase):
 
     def test_each_page_marks_its_tab_and_sub_tab(self):
         pages = {
-            "silotrack_onboarding": ("Brugere", "Opret bruger"),
-            "silotrack_links": ("Brugere", "Velkomstlinks"),
-            "silotrack_users": ("Brugere", "Konti"),
-            "silotrack_silo_groups": ("Silo", "Grupper"),
-            "silotrack_silo_connection": ("Silo", "Forbindelse"),
-            "silotrack_statistics": ("Drift", "Statistik"),
-            "silotrack_database": ("Mere", "Database"),
+            "lantern_track_onboarding": ("Brugere", "Opret bruger"),
+            "lantern_track_links": ("Brugere", "Velkomstlinks"),
+            "lantern_track_users": ("Brugere", "Konti"),
+            "lantern_track_silo_groups": ("Silo", "Grupper"),
+            "lantern_track_silo_connection": ("Silo", "Forbindelse"),
+            "lantern_track_statistics": ("Drift", "Statistik"),
+            "lantern_track_database": ("Mere", "Database"),
         }
         for name, (tab, sub) in pages.items():
             response = self.client.get(reverse(f"admin:{name}"))
@@ -49,11 +49,11 @@ class AdminLayoutTests(TestCase):
 
     def test_old_addresses_redirect(self):
         response = self.client.get("/admin/velkomst/")
-        self.assertRedirects(response, reverse("admin:silotrack_onboarding"))
+        self.assertRedirects(response, reverse("admin:lantern_track_onboarding"))
         response = self.client.get("/admin/helbred/")
         self.assertRedirects(
             response,
-            reverse("admin:silotrack_health"),
+            reverse("admin:lantern_track_health"),
             fetch_redirect_response=False,
         )
 
@@ -69,9 +69,9 @@ class AdminLayoutTests(TestCase):
             expires_at=timezone.now() + timedelta(days=1),
         )
         response = self.client.post(
-            reverse("admin:silotrack_links"),
+            reverse("admin:lantern_track_links"),
             {"action": "extend", "onboarding_id": link.id},
         )
-        self.assertRedirects(response, reverse("admin:silotrack_links"))
+        self.assertRedirects(response, reverse("admin:lantern_track_links"))
         link.refresh_from_db()
         self.assertGreater(link.expires_at, timezone.now() + timedelta(days=6))

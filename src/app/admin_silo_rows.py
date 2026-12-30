@@ -1,4 +1,4 @@
-"""Silo › Rækker: what Silo rows of a user hold, next to what Opdag shows.
+"""Silo › Rækker: what Silo's Silo rows of a user hold, next to what Opdag shows.
 
 For checking that the rows in Silo follow Opdag: the rows as stored, the
 order last written, and (on asking) what each row would hold now.
@@ -462,7 +462,7 @@ def _silo_get(user, path, params):
 
 
 def rows_view(request, user_id):
-    """One user's SiloTrack rows in Silo."""
+    """One user's Silo rows in Silo."""
     from users.models import SiloCollection
 
     user = get_object_or_404(get_user_model(), id=user_id)
@@ -521,4 +521,4 @@ def rows_view(request, user_id):
         else None,
         "watchlist": _watchlist(user) if request.GET.get("watchlist") else None,
     }
-    return TemplateResponse(request, "admin/silotrack_silo_rows.html", context)
+    return TemplateResponse(request, "admin/lantern_track_silo_rows.html", context)

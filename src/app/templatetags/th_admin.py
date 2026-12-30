@@ -1,4 +1,4 @@
-"""The SiloTrack admin's tabs: one place that says where every page lives."""
+"""The Lantern Track admin's tabs: one place that says where every page lives."""
 
 import functools
 import hashlib
@@ -26,39 +26,39 @@ TABS = (
         "label": "Brugere",
         "icon": "👤",
         "pages": (
-            ("silotrack_onboarding", "Opret bruger"),
-            ("silotrack_links", "Velkomstlinks"),
-            ("silotrack_users", "Konti"),
-            ("silotrack_mails", "Mails"),
+            ("lantern_track_onboarding", "Opret bruger"),
+            ("lantern_track_links", "Velkomstlinks"),
+            ("lantern_track_users", "Konti"),
+            ("lantern_track_mails", "Mails"),
         ),
-        "also": ("silotrack_account",),
+        "also": ("lantern_track_account",),
     },
     {
         "key": "silo",
         "label": "Silo",
         "icon": "🎬",
         "pages": (
-            ("silotrack_silo_groups", "Grupper"),
-            ("silotrack_silo_preset", "Startskærm"),
-            ("silotrack_silo_connection", "Forbindelse"),
+            ("lantern_track_silo_groups", "Grupper"),
+            ("lantern_track_silo_preset", "Startskærm"),
+            ("lantern_track_silo_connection", "Forbindelse"),
         ),
-        "also": ("silotrack_silo_person",),
+        "also": ("lantern_track_silo_person",),
     },
     {
         "key": "ops",
         "label": "Drift",
         "icon": "📈",
         "pages": (
-            ("silotrack_now_watching", "Ser nu"),
-            ("silotrack_statistics", "Statistik"),
-            ("silotrack_health", "Systemhelbred"),
+            ("lantern_track_now_watching", "Ser nu"),
+            ("lantern_track_statistics", "Statistik"),
+            ("lantern_track_health", "Systemhelbred"),
         ),
     },
     {
         "key": "more",
         "label": "Mere",
         "icon": "⋯",
-        "pages": (("silotrack_database", "Database"),),
+        "pages": (("lantern_track_database", "Database"),),
         "links": (("faq", "FAQ ↗", "#admin"),),
     },
 )

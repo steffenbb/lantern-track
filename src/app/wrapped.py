@@ -1,7 +1,7 @@
-"""SiloTrack Wrapped: a user's year in films and series.
+"""Lantern Track Wrapped: a user's year in films and series.
 
-Built from SiloTrack's history. Runtimes, genres and countries come from
-the TMDB details SiloTrack already has cached; titles without them count
+Built from Lantern Track's history. Runtimes, genres and countries come from
+the TMDB details Lantern Track already has cached; titles without them count
 with an average runtime, so hours are shown as an estimate ("ca.").
 """
 
@@ -187,6 +187,7 @@ def build(user, year):
         {
             "title": series_items[tv_id].title,
             "image": series_items[tv_id].image,
+            "media_id": str(series_items[tv_id].media_id),  # TMDB (the apps' cards)
             "count": count,
         }
         for tv_id, count in series_counts.most_common(5)
@@ -206,6 +207,7 @@ def build(user, year):
             {
                 "title": movie.item.title,
                 "image": movie.item.image,
+                "media_id": str(movie.item.media_id),
                 "score": movie.score,
             },
         )
@@ -292,7 +294,7 @@ def _first_or_last(movies, episodes, *, first):
 
 
 def _percentile(user, start, end, total):
-    """The share of SiloTrack users who watched less than this user."""
+    """The share of Silo users who watched less than this user."""
     if not total:
         return None
     cache_key = f"wrapped-counts-{start.year}"

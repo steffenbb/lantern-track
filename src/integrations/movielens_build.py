@@ -345,154 +345,167 @@ def _write(folder, name, array, fmt):
     np.savetxt(os.path.join(folder, name), array, fmt=fmt, delimiter=",")
 
 
-def build(folder, out):
+def build(folder, out, *, include_ease=True):
+    import shutil
+
     started = time.time()
     if os.path.exists(out):
         os.remove(out)
     # A limit of its own: unset, DuckDB takes up to 80% of the server's memory,
     # which Silo and the site share; what does not fit goes to disk
     spill = os.path.join(os.path.dirname(os.path.abspath(out)), "movielens-spill")
+    shutil.rmtree(spill, ignore_errors=True)
     os.makedirs(spill, exist_ok=True)
-    con = duckdb.connect(
-        config={"memory_limit": "1536MB", "threads": 2, "temp_directory": spill}
-    )
-    con.execute("SET preserve_insertion_order = false")
-    _load(con, folder)
-    _next(con)
-    vectors, films, counts = _factors(con)
-    nearest, nearness, unit = _neighbours(vectors, counts)
-    tmdb_of = dict(con.execute("SELECT m, tmdb FROM films").fetchall())
-    ease = {}
-    for m, (others, weights) in _ease(con).items():
-        pairs = [
-            (tmdb_of[o], w)
-            for o, w in zip(others, weights, strict=True)
-            if o in tmdb_of
-        ]
-        if m in tmdb_of and pairs:
-            ease[tmdb_of[m]] = ([o for o, _w in pairs], [w for _o, w in pairs])
-    ids = [tmdb_of[int(m)] for m in films]
-    tags = {}
-    tag_rows = con.execute(
-        f"""
-        WITH common AS (SELECT t FROM g GROUP BY t HAVING count(*) >= {TAG_MIN_FILMS})
-        SELECT f.tmdb, g.t FROM g JOIN common USING (t) JOIN films f USING (m)
-        ORDER BY f.tmdb, g.n DESC, g.t
-        """,
-    ).fetchall()
-    for tmdb, tag in tag_rows:
-        kept = tags.setdefault(tmdb, [])
-        if len(kept) < TAGS_KEPT and _tag_ok(tag):
-            kept.append(tag)
-    con.execute(
-        f"CREATE TABLE out_films AS SELECT tmdb, mean * 2 AS rating, n::INTEGER AS votes FROM films WHERE n >= {RATING_MIN}",
-    )
-    # The factors (unit length) and counts go along: newer films are placed among them
-    # by their TMDB and Trakt links (integrations.catalog_store). Written out flat and
-    # read back: far quicker than handing DuckDB Python lists of this size
-    rows, keep = nearest.shape
-    dims = unit.shape[1]
-    _write(
-        folder,
-        "ids.csv",
-        np.column_stack([np.arange(len(ids)), np.array(ids, dtype=np.int64), counts]),
-        "%d",
-    )
-    _write(
-        folder,
-        "near.csv",
-        np.column_stack(
-            [
-                np.repeat(np.arange(rows), keep),
-                np.tile(np.arange(keep), rows),
-                nearest.ravel(),
-                nearness.ravel(),
-            ],
-        ),
-        ["%d", "%d", "%d", "%.4f"],
-    )
-    _write(
-        folder,
-        "unit.csv",
-        np.column_stack(
-            [
-                np.repeat(np.arange(rows), dims),
-                np.tile(np.arange(dims), rows),
-                unit.ravel(),
-            ]
-        ),
-        ["%d", "%d", "%.5f"],
-    )
-    with open(os.path.join(folder, "tags_out.csv"), "w", encoding="utf-8") as handle:
-        for tmdb, kept in tags.items():
-            handle.writelines(
-                f'{tmdb},{pos},"{tag.replace(chr(34), chr(34) * 2)}"\n'
-                for pos, tag in enumerate(kept)
-            )
-    con.execute(
-        f"""
-        CREATE TABLE ids AS SELECT * FROM read_csv({_quote(os.path.join(folder, "ids.csv"))}, header = false,
-            columns = {{'i': 'INTEGER', 'tmdb': 'VARCHAR', 'n': 'INTEGER'}});
-        CREATE TABLE out_near AS
-        SELECT a.tmdb, list(b.tmdb ORDER BY x.pos) AS neighbours, list(x.s ORDER BY x.pos) AS nearness
-        FROM read_csv({_quote(os.path.join(folder, "near.csv"))}, header = false,
-            columns = {{'i': 'INTEGER', 'pos': 'INTEGER', 'j': 'INTEGER', 's': 'FLOAT'}}) x
-        JOIN ids a ON a.i = x.i JOIN ids b ON b.i = x.j
-        GROUP BY a.tmdb;
-        CREATE TABLE out_factors AS
-        SELECT a.tmdb, list(x.v ORDER BY x.d) AS factors, any_value(a.n) AS n
-        FROM read_csv({_quote(os.path.join(folder, "unit.csv"))}, header = false,
-            columns = {{'i': 'INTEGER', 'd': 'INTEGER', 'v': 'FLOAT'}}) x
-        JOIN ids a ON a.i = x.i
-        GROUP BY a.tmdb;
-        CREATE TABLE out_tags AS
-        SELECT tmdb, list(tag ORDER BY pos) AS tags
-        FROM read_csv({_quote(os.path.join(folder, "tags_out.csv"))}, header = false, auto_detect = false,
-            quote = '"', escape = '"', columns = {{'tmdb': 'VARCHAR', 'pos': 'INTEGER', 'tag': 'VARCHAR'}})
-        GROUP BY tmdb;
-        """,
-    )
-    con.execute(f"ATTACH {_quote(out)} AS o")
-    con.execute(
-        """
-        CREATE TABLE o.films AS
-        SELECT f.tmdb, f.rating, f.votes, coalesce(n.neighbours, []) AS neighbours,
-               coalesce(n.nearness, []) AS nearness, coalesce(t.tags, []) AS tags
-        FROM out_films f LEFT JOIN out_near n USING (tmdb) LEFT JOIN out_tags t USING (tmdb)
-        ORDER BY f.tmdb
-        """,
-    )
-    # The most watched films' EASE neighbours, kept beside the factor ones (movielens.USE_EASE picks)
-    con.execute(
-        "CREATE TABLE o.ease (tmdb VARCHAR, neighbours VARCHAR[], nearness FLOAT[])"
-    )
-    if ease:
-        con.executemany(
-            "INSERT INTO o.ease VALUES (?, ?, ?)",
-            [
-                (tmdb, others, [round(w, 4) for w in weights])
-                for tmdb, (others, weights) in ease.items()
-            ],
+    con = None
+    try:
+        con = duckdb.connect(
+            config={"memory_limit": "1536MB", "threads": 2, "temp_directory": spill}
         )
-    con.execute(
-        "CREATE TABLE o.factors AS SELECT tmdb, factors, n FROM out_factors ORDER BY tmdb"
-    )
-    con.execute(
-        "CREATE TABLE o.next AS SELECT tmdb, nexts, lifts FROM out_next ORDER BY tmdb"
-    )
-    info = {
-        "films": con.execute("SELECT count(*) FROM o.films").fetchone()[0],
-        "with_neighbours": len(ids),
-        "with_tags": sum(1 for v in tags.values() if v),
-        "ratings": con.execute("SELECT count(*) FROM r").fetchone()[0],
-        "with_ease": len(ease),
-        "with_next": con.execute("SELECT count(*) FROM o.next").fetchone()[0],
-        "seconds": round(time.time() - started, 1),
-    }
-    con.execute("DETACH o")
-    con.close()
-    return info
+        con.execute("SET preserve_insertion_order = false")
+        _load(con, folder)
+        _next(con)
+        vectors, films, counts = _factors(con)
+        nearest, nearness, unit = _neighbours(vectors, counts)
+        tmdb_of = dict(con.execute("SELECT m, tmdb FROM films").fetchall())
+        ease = {}
+        if include_ease:
+            for m, (others, weights) in _ease(con).items():
+                pairs = [
+                    (tmdb_of[o], w)
+                    for o, w in zip(others, weights, strict=True)
+                    if o in tmdb_of
+                ]
+                if m in tmdb_of and pairs:
+                    ease[tmdb_of[m]] = ([o for o, _w in pairs], [w for _o, w in pairs])
+        ids = [tmdb_of[int(m)] for m in films]
+        tags = {}
+        tag_rows = con.execute(
+            f"""
+            WITH common AS (SELECT t FROM g GROUP BY t HAVING count(*) >= {TAG_MIN_FILMS})
+            SELECT f.tmdb, g.t FROM g JOIN common USING (t) JOIN films f USING (m)
+            ORDER BY f.tmdb, g.n DESC, g.t
+            """,
+        ).fetchall()
+        for tmdb, tag in tag_rows:
+            kept = tags.setdefault(tmdb, [])
+            if len(kept) < TAGS_KEPT and _tag_ok(tag):
+                kept.append(tag)
+        con.execute(
+            f"CREATE TABLE out_films AS SELECT tmdb, mean * 2 AS rating, n::INTEGER AS votes FROM films WHERE n >= {RATING_MIN}",
+        )
+        # The factors (unit length) and counts go along: newer films are placed among them
+        # by their TMDB and Trakt links (integrations.catalog_store). Written out flat and
+        # read back: far quicker than handing DuckDB Python lists of this size
+        rows, keep = nearest.shape
+        dims = unit.shape[1]
+        _write(
+            folder,
+            "ids.csv",
+            np.column_stack([np.arange(len(ids)), np.array(ids, dtype=np.int64), counts]),
+            "%d",
+        )
+        _write(
+            folder,
+            "near.csv",
+            np.column_stack(
+                [
+                    np.repeat(np.arange(rows), keep),
+                    np.tile(np.arange(keep), rows),
+                    nearest.ravel(),
+                    nearness.ravel(),
+                ],
+            ),
+            ["%d", "%d", "%d", "%.4f"],
+        )
+        _write(
+            folder,
+            "unit.csv",
+            np.column_stack(
+                [
+                    np.repeat(np.arange(rows), dims),
+                    np.tile(np.arange(dims), rows),
+                    unit.ravel(),
+                ]
+            ),
+            ["%d", "%d", "%.5f"],
+        )
+        with open(os.path.join(folder, "tags_out.csv"), "w", encoding="utf-8") as handle:
+            for tmdb, kept in tags.items():
+                handle.writelines(
+                    f'{tmdb},{pos},"{tag.replace(chr(34), chr(34) * 2)}"\n'
+                    for pos, tag in enumerate(kept)
+                )
+        con.execute(
+            f"""
+            CREATE TABLE ids AS SELECT * FROM read_csv({_quote(os.path.join(folder, "ids.csv"))}, header = false,
+                columns = {{'i': 'INTEGER', 'tmdb': 'VARCHAR', 'n': 'INTEGER'}});
+            CREATE TABLE out_near AS
+            SELECT a.tmdb, list(b.tmdb ORDER BY x.pos) AS neighbours, list(x.s ORDER BY x.pos) AS nearness
+            FROM read_csv({_quote(os.path.join(folder, "near.csv"))}, header = false,
+                columns = {{'i': 'INTEGER', 'pos': 'INTEGER', 'j': 'INTEGER', 's': 'FLOAT'}}) x
+            JOIN ids a ON a.i = x.i JOIN ids b ON b.i = x.j
+            GROUP BY a.tmdb;
+            CREATE TABLE out_factors AS
+            SELECT a.tmdb, list(x.v ORDER BY x.d) AS factors, any_value(a.n) AS n
+            FROM read_csv({_quote(os.path.join(folder, "unit.csv"))}, header = false,
+                columns = {{'i': 'INTEGER', 'd': 'INTEGER', 'v': 'FLOAT'}}) x
+            JOIN ids a ON a.i = x.i
+            GROUP BY a.tmdb;
+            CREATE TABLE out_tags AS
+            SELECT tmdb, list(tag ORDER BY pos) AS tags
+            FROM read_csv({_quote(os.path.join(folder, "tags_out.csv"))}, header = false, auto_detect = false,
+                quote = '"', escape = '"', columns = {{'tmdb': 'VARCHAR', 'pos': 'INTEGER', 'tag': 'VARCHAR'}})
+            GROUP BY tmdb;
+            """,
+        )
+        con.execute(f"ATTACH {_quote(out)} AS o")
+        con.execute(
+            """
+            CREATE TABLE o.films AS
+            SELECT f.tmdb, f.rating, f.votes, coalesce(n.neighbours, []) AS neighbours,
+                   coalesce(n.nearness, []) AS nearness, coalesce(t.tags, []) AS tags
+            FROM out_films f LEFT JOIN out_near n USING (tmdb) LEFT JOIN out_tags t USING (tmdb)
+            ORDER BY f.tmdb
+            """,
+        )
+        # The most watched films' EASE neighbours, kept beside the factor ones (movielens.USE_EASE picks)
+        con.execute(
+            "CREATE TABLE o.ease (tmdb VARCHAR, neighbours VARCHAR[], nearness FLOAT[])"
+        )
+        if ease:
+            getattr(con, "complete", lambda: None)()
+            with con.appender("o.ease") as appender:
+                appender.append_rows(
+                    [
+                        (tmdb, others, [round(w, 4) for w in weights])
+                        for tmdb, (others, weights) in sorted(ease.items())
+                    ]
+                )
+        con.execute(
+            "CREATE TABLE o.factors AS SELECT tmdb, factors, n FROM out_factors ORDER BY tmdb"
+        )
+        con.execute(
+            "CREATE TABLE o.next AS SELECT tmdb, nexts, lifts FROM out_next ORDER BY tmdb"
+        )
+        info = {
+            "films": con.execute("SELECT count(*) FROM o.films").fetchone()[0],
+            "with_neighbours": len(ids),
+            "with_tags": sum(1 for v in tags.values() if v),
+            "ratings": con.execute("SELECT count(*) FROM r").fetchone()[0],
+            "with_ease": len(ease),
+            "with_next": con.execute("SELECT count(*) FROM o.next").fetchone()[0],
+            "seconds": round(time.time() - started, 1),
+        }
+        con.execute("DETACH o")
+        return info
+    finally:
+        if con is not None:
+            con.close()
+        shutil.rmtree(spill, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    sys.stdout.write(json.dumps(build(sys.argv[1], sys.argv[2])) + "\n")
+    no_ease = "--no-ease" in sys.argv[3:]
+    sys.stdout.write(
+        json.dumps(build(sys.argv[1], sys.argv[2], include_ease=not no_ease)) + "\n"
+    )

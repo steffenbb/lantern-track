@@ -1,4 +1,4 @@
-"""Template tags linking SiloTrack titles to Silo."""
+"""Template tags linking Lantern Track titles to Silo."""
 
 from django import template
 

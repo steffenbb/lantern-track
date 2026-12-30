@@ -493,7 +493,7 @@ class UsersViewTests(TestCase):
         self.assertIn("new@x.dk", page)
 
     def test_page_works_without_silo(self):
-        """No saved Silo login: the page shows SiloTrack's own data only."""
+        """No saved Silo login: the page shows Lantern Track's own data only."""
         from unittest.mock import patch
 
         with patch("integrations.silo_org.people_overview", return_value=None):

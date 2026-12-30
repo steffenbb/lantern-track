@@ -36,6 +36,9 @@ from app.mixins import CalendarTriggerMixin
 
 logger = logging.getLogger(__name__)
 
+# Season number used by providers for specials
+SPECIALS_SEASON_NUMBER = 0
+
 
 class Sources(models.TextChoices):
     """Choices for the source of the item."""
@@ -228,17 +231,36 @@ class MediaManager(models.Manager):
         """Return list of historical model names."""
         return [f"historical{media_type}" for media_type in MediaTypes.values]
 
-    def get_media_list(self, user, media_type, status_filter, sort_filter, search=None):
-        """Get media list based on filters, sorting and search."""
+    def get_media_list(
+        self,
+        user,
+        media_type,
+        status_filter,
+        sort_filter,
+        search=None,
+        *,
+        search_notes=True,
+    ):
+        """Get media list based on filters, sorting and search.
+
+        Notes are private, so pass search_notes=False when the list is shown to
+        someone other than its owner.
+        """
         model = apps.get_model(app_label="app", model_name=media_type)
         queryset = model.objects.filter(user=user.id)
+
+        # Hidden specials stay tracked and remain reachable from the show details page
+        if media_type == MediaTypes.SEASON.value and not user.include_specials:
+            queryset = queryset.exclude(item__season_number=SPECIALS_SEASON_NUMBER)
 
         if status_filter != users.models.MediaStatusChoices.ALL:
             queryset = queryset.filter(status=status_filter)
 
         if search:
             search_filter = Q(item__title__icontains=search)
-            if any(field.name == "notes" for field in model._meta.get_fields()):
+            if search_notes and any(
+                field.name == "notes" for field in model._meta.get_fields()
+            ):
                 search_filter |= Q(notes__icontains=search)
             queryset = queryset.filter(search_filter)
 
@@ -310,7 +332,9 @@ class MediaManager(models.Manager):
             queryset = queryset.annotate(
                 calculated_start_date=models.Min(
                     "seasons__episodes__end_date",
-                    filter=models.Q(seasons__item__season_number__gt=0),
+                    filter=models.Q(
+                        seasons__item__season_number__gt=SPECIALS_SEASON_NUMBER
+                    ),
                 ),
             )
             return queryset.order_by(
@@ -323,7 +347,9 @@ class MediaManager(models.Manager):
             queryset = queryset.annotate(
                 calculated_end_date=models.Max(
                     "seasons__episodes__end_date",
-                    filter=models.Q(seasons__item__season_number__gt=0),
+                    filter=models.Q(
+                        seasons__item__season_number__gt=SPECIALS_SEASON_NUMBER
+                    ),
                 ),
             )
             return queryset.order_by(
@@ -332,12 +358,14 @@ class MediaManager(models.Manager):
             )
 
         if sort_filter == "progress":
-            # Annotate with the sum of episodes watched (excluding season 0)
+            # Annotate with the sum of episodes watched (excluding specials)
             queryset = queryset.annotate(
-                # Count episodes in regular seasons (season_number > 0)
+                # Count episodes in regular seasons
                 calculated_progress=models.Count(
                     "seasons__episodes",
-                    filter=models.Q(seasons__item__season_number__gt=0),
+                    filter=models.Q(
+                        seasons__item__season_number__gt=SPECIALS_SEASON_NUMBER
+                    ),
                 ),
             )
             return queryset.order_by(
@@ -625,7 +653,7 @@ class MediaManager(models.Manager):
             item__media_id__in=[tv.item.media_id for tv in tv_list],
             item__source=tv_list[0].item.source if tv_list else None,
             item__media_type=MediaTypes.SEASON.value,
-            item__season_number__gt=0,
+            item__season_number__gt=SPECIALS_SEASON_NUMBER,
             datetime__lte=current_datetime,
             content_number__isnull=False,
         ).select_related("item")
@@ -1155,11 +1183,19 @@ class TV(Media):
 
             elif (
                 self.status == Status.IN_PROGRESS.value
-                and not self.seasons.filter(status=Status.IN_PROGRESS.value).exists()
+                and not self._seasons_counting_towards_show()
+                .filter(status=Status.IN_PROGRESS.value)
+                .exists()
             ):
                 self._start_next_available_season()
 
             self.item.fetch_releases(delay=True)
+
+    def _seasons_counting_towards_show(self):
+        """Return the seasons whose status can change the status of the show."""
+        if self.user.include_specials:
+            return self.seasons.all()
+        return self.seasons.exclude(item__season_number=SPECIALS_SEASON_NUMBER)
 
     @property
     def progress(self):
@@ -1167,7 +1203,7 @@ class TV(Media):
         return sum(
             season.progress
             for season in self.seasons.all()
-            if season.item.season_number != 0
+            if season.item.season_number != SPECIALS_SEASON_NUMBER
         )
 
     @property
@@ -1180,7 +1216,8 @@ class TV(Media):
                 "end_date": episode.end_date,
             }
             for season in self.seasons.all()
-            if hasattr(season, "episodes") and season.item.season_number != 0
+            if hasattr(season, "episodes")
+            and season.item.season_number != SPECIALS_SEASON_NUMBER
             for episode in season.episodes.all()
             if episode.end_date is not None
         ]
@@ -1201,7 +1238,8 @@ class TV(Media):
         dates = [
             season.progressed_at
             for season in self.seasons.all()
-            if season.progressed_at and season.item.season_number != 0
+            if season.progressed_at
+            and season.item.season_number != SPECIALS_SEASON_NUMBER
         ]
         return max(dates) if dates else None
 
@@ -1211,7 +1249,7 @@ class TV(Media):
         dates = [
             season.start_date
             for season in self.seasons.all()
-            if season.start_date and season.item.season_number != 0
+            if season.start_date and season.item.season_number != SPECIALS_SEASON_NUMBER
         ]
         return min(dates) if dates else None
 
@@ -1221,7 +1259,7 @@ class TV(Media):
         dates = [
             season.end_date
             for season in self.seasons.all()
-            if season.end_date and season.item.season_number != 0
+            if season.end_date and season.item.season_number != SPECIALS_SEASON_NUMBER
         ]
         return max(dates) if dates else None
 
@@ -1246,7 +1284,7 @@ class TV(Media):
         season_numbers = [
             season["season_number"]
             for season in tv_metadata["related"]["seasons"]
-            if season["season_number"] != 0
+            if season["season_number"] != SPECIALS_SEASON_NUMBER
         ]
         tv_with_seasons_metadata = providers.services.get_media_metadata(
             "tv_with_seasons",
@@ -1347,7 +1385,11 @@ class TV(Media):
             )
 
     def _mark_in_progress_seasons_as_dropped(self):
-        """Mark all in-progress seasons as dropped."""
+        """Mark all in-progress seasons as dropped.
+
+        Specials are dropped too, even when the user excludes them, so that a
+        dropped show never keeps a hidden season in progress.
+        """
         in_progress_seasons = list(
             self.seasons.filter(status=Status.IN_PROGRESS.value),
         )
@@ -1364,10 +1406,10 @@ class TV(Media):
 
     def _start_next_available_season(
         self,
-        min_season_number=0,
+        min_season_number=SPECIALS_SEASON_NUMBER,
     ):
         """Find the next available season to watch and set it to in-progress."""
-        min_season_number = int(min_season_number or 0)
+        min_season_number = int(min_season_number or SPECIALS_SEASON_NUMBER)
         current_date = timezone.localdate()
         existing_seasons = {
             season.item.season_number: season
@@ -1471,7 +1513,7 @@ class TV(Media):
 
         incomplete_seasons_exist = (
             self.seasons.filter(
-                item__season_number__gt=0,
+                item__season_number__gt=SPECIALS_SEASON_NUMBER,
             )
             .exclude(
                 status=Status.COMPLETED.value,
@@ -1580,9 +1622,10 @@ class Season(Media):
                     )
 
                 if target_status == Status.COMPLETED.value:
-                    self.related_tv._handle_completed_season(
-                        self.item.season_number,
-                    )
+                    if self.counts_towards_show:
+                        self.related_tv._handle_completed_season(
+                            self.item.season_number,
+                        )
                 else:
                     self.status = target_status
                     bulk_update_with_history(
@@ -1598,7 +1641,10 @@ class Season(Media):
                         level=UserMessageLevel.WARNING,
                     )
 
-                    if self.related_tv.status != Status.IN_PROGRESS.value:
+                    if (
+                        self.counts_towards_show
+                        and self.related_tv.status != Status.IN_PROGRESS.value
+                    ):
                         self.related_tv.status = Status.IN_PROGRESS.value
                         bulk_update_with_history(
                             [self.related_tv],
@@ -1609,7 +1655,7 @@ class Season(Media):
             elif (
                 self.status == Status.DROPPED.value
                 and self.related_tv.status != Status.DROPPED.value
-                and self.item.season_number != 0
+                and not self.is_special
             ):
                 self.related_tv.status = Status.DROPPED.value
                 bulk_update_with_history(
@@ -1619,7 +1665,8 @@ class Season(Media):
                 )
 
             elif (
-                self.status == Status.IN_PROGRESS.value
+                self.counts_towards_show
+                and self.status == Status.IN_PROGRESS.value
                 and self.related_tv.status != Status.IN_PROGRESS.value
             ):
                 self.related_tv.status = Status.IN_PROGRESS.value
@@ -1630,6 +1677,20 @@ class Season(Media):
                 )
 
             self.item.fetch_releases(delay=True)
+
+    @property
+    def is_special(self):
+        """Return True when the season holds specials."""
+        return self.item.season_number == SPECIALS_SEASON_NUMBER
+
+    @property
+    def counts_towards_show(self):
+        """Return True when the season status can change the status of its show.
+
+        Users who exclude specials treat them as extra content, so watching
+        them never reopens or completes the show.
+        """
+        return not self.is_special or self.user.include_specials
 
     def _get_latest_watched_episode_number(self):
         """Return the highest watched episode number for the season."""
@@ -2007,6 +2068,9 @@ class Episode(models.Model):
                 fields=["status"],
             )
 
+        if not self.related_season.counts_towards_show:
+            return
+
         if season_just_completed:
             self.related_season.related_tv._handle_completed_season(season_number)
         elif (
@@ -2048,7 +2112,8 @@ class Episode(models.Model):
             )
 
         if (
-            season.status != Status.COMPLETED.value
+            season.counts_towards_show
+            and season.status != Status.COMPLETED.value
             and tv.status == Status.COMPLETED.value
         ):
             tv.status = Status.IN_PROGRESS.value
@@ -2303,9 +2368,9 @@ class HomeDismissal(models.Model):
 
 
 class BookLink(models.Model):
-    """A SiloBooks book id and the book item it was matched to.
+    """A Lantern Books book id and the book item it was matched to.
 
-    Recorded whenever SiloBooks posts a book, so answers to it can use its
+    Recorded whenever Lantern Books posts a book, so answers to it can use its
     own ids (integrations.book_api).
     """
 
@@ -2322,7 +2387,7 @@ class BookLink(models.Model):
 
 
 class BookReader(models.Model):
-    """A user SiloBooks has asked or told about: they use the book app."""
+    """A user Lantern Books has asked or told about: they use the book app."""
 
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -2337,7 +2402,7 @@ class BookReader(models.Model):
 
 
 class Adaptation(models.Model):
-    """A film or series based on a book SiloBooks has (integrations.adaptations)."""
+    """A film or series based on a book Lantern Books has (integrations.adaptations)."""
 
     work_key = models.CharField(max_length=200)
     tmdb_id = models.CharField(max_length=20)

@@ -1,6 +1,6 @@
 """A quick health check for the load balancer and Docker.
 
-The load balancer and Docker ask for /health/ every few seconds. The full check
+the load balancer and Docker ask for /health/ every few seconds. The full check
 (/health/full/) also pings celery, which waits on a worker reply and took
 about a second. This one only asks the database and the cache, which
 answer in a few milliseconds, and is enough to know the app is up.
@@ -32,7 +32,7 @@ def quick_health(_request):
 # Jobs a deploy should not cut off: long, and costly to start over
 LONG_JOBS = (
     "Silo: Til dig rows",
-    "Silo: SiloTrack rows and lists",
+    "Silo: Lantern Track rows and lists",
     "Silo: catalog file",
     "Silo: catalog full",
     "Silo: catalog news",

@@ -134,7 +134,9 @@ class RowDescriptionTests(DanishTestCase):
                 "Skarpe krimier fra Korea.",
             )
             rotating = next(iter(silo_collections.ROTATING))
-            self.assertIn("SiloTrack", silo_collections._row_text(rotating, "Til dig"))
+            self.assertIn(
+                "Lantern Track", silo_collections._row_text(rotating, "Til dig")
+            )
         with mock.patch.object(ai_text, "row_description", return_value=None):
             self.assertIn(
                 "Opdag", silo_collections._row_text("theme", "Fordi du kan lide humor")

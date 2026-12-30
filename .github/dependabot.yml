@@ -2,7 +2,7 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
-    # SiloTrack lives on main; dev only mirrors upstream Yamtrack
+    # Lantern Track lives on main; dev only mirrors upstream Yamtrack
     target-branch: "main"
     schedule:
       interval: "daily"
@@ -18,7 +18,7 @@ updates:
 
   - package-ecosystem: "uv"
     directory: "/"
-    # SiloTrack lives on main; dev only mirrors upstream Yamtrack
+    # Lantern Track lives on main; dev only mirrors upstream Yamtrack
     target-branch: "main"
     ignore:
       # celery 5.7 pins python-dateutil==2.9.0.post0, so dateutil 3+ can't be
@@ -47,7 +47,7 @@ updates:
 
   - package-ecosystem: "docker"
     directory: "/"
-    # SiloTrack lives on main; dev only mirrors upstream Yamtrack
+    # Lantern Track lives on main; dev only mirrors upstream Yamtrack
     target-branch: "main"
     schedule:
       interval: "daily"
@@ -66,7 +66,7 @@ updates:
 
   - package-ecosystem: "docker-compose"
     directory: "/"
-    # SiloTrack lives on main; dev only mirrors upstream Yamtrack
+    # Lantern Track lives on main; dev only mirrors upstream Yamtrack
     target-branch: "main"
     schedule:
       interval: "daily"

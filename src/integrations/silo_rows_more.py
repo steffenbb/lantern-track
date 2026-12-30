@@ -1,4 +1,4 @@
-"""More of SiloTrack's own Silo start screen rows (integrations.silo_collections).
+"""More of Silo's own Silo start screen rows (integrations.silo_collections).
 
 - "occasion": a row for the time it is (the rows are filled every hour):
   short episodes in the day, short and light titles on a weeknight, cosy
@@ -10,7 +10,7 @@
   those have "Nyt fra folk du følger");
 - "top10": today's ten most talked-about and watched titles in the world
   (TMDB's trending list with Trakt's trending and most watched) that Silo has;
-- "hot": what is hot right now (SiloTrack, TMDB and Trakt) that fits the user.
+- "hot": what is hot right now (Silo, TMDB and Trakt) that fits the user.
 
 Each returns (name, [content ids]) or None, like silo_collections.wanted.
 """
@@ -107,15 +107,28 @@ OCCASION_TAGS = {
 OCCASION_AVOID = {"Kort og godt til en hverdagsaften": ("moerk", "barsk", "krig")}
 
 
+def _when(now=None):
+    """Danish local time a row is for: now, or the window being built ahead (taste_model.building_for)."""
+    from app import taste_model
+
+    return timezone.localtime(now or taste_model._BUILDING_FOR.get() or timezone.now())
+
+
 def occasion_for(now=None):
-    """The occasion (a dict of OCCASIONS and the rest) for this hour."""
-    now = timezone.localtime(now) if now else timezone.localtime()
+    """The occasion (a dict of OCCASIONS and the rest) for this hour.
+
+    Danish dayparts: late 23-06, weekend mornings until 12, weekday days
+    until 17 (Friday's evening starts at 15), then the evening's own row.
+    """
+    now = _when(now)
     weekday, hour = now.weekday(), now.hour
-    if hour >= 23 or hour < 4:
+    if hour >= 23 or hour < 6:
         return LATE
     if weekday in (5, 6) and hour < 12:
         return WEEKEND_MORNING
-    if weekday < 5 and hour < 15:
+    if weekday < 4 and hour < 17:
+        return DAYTIME
+    if weekday == 4 and hour < 15:
         return DAYTIME
     return OCCASIONS[weekday]
 
@@ -152,9 +165,8 @@ def occasion(user, now=None, skip=(), media_type=None):
     from app import discover
 
     ctx = discover.context(user)
-    evening = OCCASIONS[
-        timezone.localtime(now).weekday() if now else timezone.localdate().weekday()
-    ]
+    now = _when(now)
+    evening = OCCASIONS[now.weekday()]
     now_row = occasion_for(now)
     titles = []
     for found in (now_row, evening) if now_row is not evening else (now_row,):
@@ -297,6 +309,8 @@ def person_row(user, role, memo=None, salt=""):
         )
         if len(titles) >= PERSON_MIN_TITLES:
             taken.add(person)
+            # Who the row is about, and in how many of the user's titles (the apps' evidence line)
+            memo.setdefault("person-of", {})[role] = (str(person), name, _n)
             if history.get(person) != today.isoformat():
                 history[person] = today.isoformat()
                 cache.set(history_key, history, PERSON_HISTORY_SECONDS)
@@ -363,7 +377,7 @@ HOT_SHARE = 0.4  # of a title's place: how hot it is (the rest: how well it fits
 
 
 def hot(user):
-    """ "Hot lige nu til dig": what is watched and talked about now (on SiloTrack, TMDB
+    """ "Hot lige nu til dig": what is watched and talked about now (on Silo, TMDB
     and Trakt, discover.hot_keys) that fits the user, the hottest good fits first."""
     from app import discover
 

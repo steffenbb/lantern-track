@@ -293,7 +293,7 @@ class LearnedOrderTests(DanishTestCase):
 
 
 class RetiredSiloRowsTests(DanishTestCase):
-    """Silo's own rows that SiloTrack's rows do better leave the start screen."""
+    """Silo's own rows that Lantern Track's rows do better leave the start screen."""
 
     def test_silo_rows_doing_what_ours_do(self):
         self.assertTrue(

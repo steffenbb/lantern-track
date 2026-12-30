@@ -38,14 +38,9 @@ class BuildOverridesTests(SimpleTestCase):
 
     def test_home_order_hiding_and_new_rows(self):
         """Preset rows come first in order; recently added and generated rows hide."""
-        preset = {
-            **silo_preset.DEFAULT_PRESET,
-            "collection_templates": [
-                {"collections": [{"library_collection_id": "1"}]},
-                {"collections": [{"library_collection_id": "2"}]},
-            ],
-        }
-        overrides = silo_preset.build_overrides(HOME, preset["home"], preset=preset)
+        overrides = silo_preset.build_overrides(
+            HOME, silo_preset.DEFAULT_PRESET["home"]
+        )
 
         self.assertEqual(
             [o["position"] for o in overrides], list(range(len(overrides)))
@@ -133,7 +128,7 @@ class BuildOverridesTests(SimpleTestCase):
     def test_danish_row_only_in_danish_libraries(self):
         """A Danish row is added to the main libraries, not to e.g. Russian TV.
 
-        (SiloTrack's own "Danske serier" took the preset's place; the rule stays for others.)
+        (Silo's own "Danske serier" took the preset's place; the rule stays for others.)
         """
         page = dict(silo_preset.DEFAULT_PRESET["libraries"]["series"])
         page["rows"] = [
@@ -165,11 +160,8 @@ class BuildOverridesTests(SimpleTestCase):
                 "config": {"media_scope": "series"},
             },
         ]
-        preset = {**silo_preset.DEFAULT_PRESET, "danish_libraries": [20, 21]}
-        main = silo_preset.build_overrides(sections, page, preset=preset, library_id=21)
-        russian = silo_preset.build_overrides(
-            sections, page, preset=preset, library_id=41
-        )
+        main = silo_preset.build_overrides(sections, page, library_id=21)
+        russian = silo_preset.build_overrides(sections, page, library_id=41)
 
         self.assertIn("Danske serier", [o["title"] for o in main])
         self.assertNotIn("Danske serier", [o["title"] for o in russian])
@@ -346,7 +338,9 @@ class SmartListTests(SimpleTestCase):
         self.assertTrue(silo_preset.add_smart_lists(data))
         titles = [row.get("title") for row in data["home"]["rows"]]
         self.assertEqual(len(titles), 5 + 1)
-        self.assertNotIn("Nyt på Silo denne måned", titles)  # retired in December 2026
+        self.assertNotIn(
+            "Nyt på Silo denne måned", titles
+        )  # retired in December 2026
         self.assertNotIn("Det ser din husstand", titles)  # retired in December 2026
         self.assertEqual(titles[titles.index("Nordisk") + 1], "Nordic noir")
         for kind in ("movies", "series"):
@@ -392,7 +386,7 @@ class RetiredRowTests(SimpleTestCase):
             row.get("title")
             for row in silo_preset.DEFAULT_PRESET["libraries"]["series"]["rows"]
         ]
-        # SiloTrack's own "Danske film" / "Danske serier" (newest first) took Silo's place
+        # Silo's own "Danske film" / "Danske serier" (newest first) took Silo's place
         self.assertNotIn("Danske film", movies)
         self.assertNotIn("Danske serier", series)
         self.assertIn("Nye udgivelser", movies)

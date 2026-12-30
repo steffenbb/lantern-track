@@ -1,6 +1,6 @@
 # Environment Variables
 
-This page outlines the environment variables used in the SiloTrack project.
+This page outlines the environment variables used in the Lantern Track project.
 
 ## Media Sources
 
@@ -32,7 +32,7 @@ See [media-imports](media-imports.md).
 
 | Name               | Notes                                                                                                                                                                                                |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`        | Default to `redis://localhost:6379`. Set this to your Redis server URL, in the format of `redis://{service}:{port}`. In the Docker Compose examples this is `redis://redis:6379`. If SiloTrack shares a Docker network with another container or service named `redis`, use the SiloTrack Redis container name instead: `redis://silotrack-redis:6379`. |
+| `REDIS_URL`        | Default to `redis://localhost:6379`. Set this to your Redis server URL, in the format of `redis://{service}:{port}`. In the Docker Compose examples this is `redis://redis:6379`. If Lantern Track shares a Docker network with another container or service named `redis`, use the Lantern Track Redis container name instead: `redis://lantern-track-redis:6379`. |
 | `CELERY_REDIS_URL` | Default to the value of `REDIS_URL`. Set this to your Redis server URL for Celery if you need a different value than `REDIS_URL`.                                                                    |
 | `REDIS_PREFIX`     | Optional prefix for Redis keys and channels to enable isolation when sharing a Redis instance across multiple applications. Useful for ACL-based permission control.                                 |
 | `SECRET`           | [Secret key](https://docs.djangoproject.com/en/stable/ref/settings/#secret-key) used for cryptographic signing. Should be a random string.                                                           |
@@ -42,7 +42,7 @@ See [media-imports](media-imports.md).
 | `REGISTRATION`     | Default to `True`. Set to `False` to disable user registration.                                                                                                                                      |
 | `DEBUG`            | Default to `False`. Set to `True` for debugging.                                                                                                                                                     |
 | `ADMIN_ENABLED`    | Default to `False`. Set to `True` to enable the Django admin interface.                                                                                                                              |
-| `TRACK_TIME`       | Default to `True`. Set to `False` to disable time tracking in SiloTrack.                                                                                                                              |
+| `TRACK_TIME`       | Default to `True`. Set to `False` to disable time tracking in Lantern Track.                                                                                                                              |
 
 ## User and System Configuration
 
@@ -70,10 +70,10 @@ must instead listen on a port that is free inside that namespace. Set
 
 ```yaml
 services:
-  silotrack:
-    image: ghcr.io/steffenbb/silotrack:latest
+  lantern-track:
+    image: ghcr.io/steffenbb/lantern-track:latest
     environment:
-      # ... the rest of the SiloTrack variables
+      # ... the rest of the Lantern Track variables
       - YAMTRACK_INTERNAL_PORT=9117
     network_mode: service:gluetun
     depends_on:
@@ -90,7 +90,7 @@ services:
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `HEALTHCHECK_CELERY_PING_TIMEOUT` | Default to `1`. Increases the timeout for the health check ping to Celery. This is useful for slow connections. |
 
-## PostgreSQL Environment Variables (SiloTrack Container)
+## PostgreSQL Environment Variables (Lantern Track Container)
 
 | Name               | Notes                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,14 +104,14 @@ services:
 
 **Note:** Check the example `docker-compose.postgres.yml` in the root directory of the repo for a PostgreSQL configuration example.
 
-**Connecting via a local Unix socket:** set `DB_HOST` to the directory containing the PostgreSQL socket (e.g. `DB_HOST=/run/postgresql`). `DB_PORT`, `DB_USER`, and `DB_PASSWORD` can be omitted in this setup, in which case the PostgreSQL client defaults are used (port 5432 and the OS user running SiloTrack), so only `DB_NAME` must be set:
+**Connecting via a local Unix socket:** set `DB_HOST` to the directory containing the PostgreSQL socket (e.g. `DB_HOST=/run/postgresql`). `DB_PORT`, `DB_USER`, and `DB_PASSWORD` can be omitted in this setup, in which case the PostgreSQL client defaults are used (port 5432 and the OS user running Lantern Track), so only `DB_NAME` must be set:
 
 ```bash
 DB_HOST=/run/postgresql
 DB_NAME=yamtrack
 ```
 
-### External PostgreSQL database with SSL (SiloTrack Container)
+### External PostgreSQL database with SSL (Lantern Track Container)
 
 | Name               | Notes                                                                                                                                                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -120,7 +120,7 @@ DB_NAME=yamtrack
 
 ## Docker Secrets Support
 
-SiloTrack supports reading sensitive configuration values from Docker secrets files. The following environment variables can alternatively be provided as secrets:
+Lantern Track supports reading sensitive configuration values from Docker secrets files. The following environment variables can alternatively be provided as secrets:
 
 | Environment Variable      | Secret File Equivalent         |
 | ------------------------- | ------------------------------ |
@@ -143,7 +143,7 @@ SiloTrack supports reading sensitive configuration values from Docker secrets fi
 
 | Name       | Notes                                                                                                                  |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `BASE_URL` | To host SiloTrack under a subpath like `https://example.com/yamtrack`, set this to `/yamtrack`, without trailing slash. |
+| `BASE_URL` | To host Lantern Track under a subpath like `https://example.com/yamtrack`, set this to `/yamtrack`, without trailing slash. |
 
 ## Self-signed certificates
 

@@ -139,7 +139,7 @@ class MailTests(DanishTestCase):
         self.assertEqual(sent.kind, MailMessage.Kind.PASSWORD)
         self.assertIn(link.token, post.call_args.kwargs["json"]["html"])
 
-    def test_welcome_mail_leaves_silotrack_to_the_welcome_page(self):
+    def test_welcome_mail_leaves_lantern_track_to_the_welcome_page(self):
         link = SiloOnboarding.objects.create(
             token="tok",
             user=self.user,
@@ -161,7 +161,7 @@ class MailTests(DanishTestCase):
     def test_admin_can_send_one_digest_now(self):
         admin = get_user_model().objects.create_superuser("boss", password="x")
         self.client.force_login(admin)
-        url = reverse("admin:silotrack_account", args=[self.user.id])
+        url = reverse("admin:lantern_track_account", args=[self.user.id])
         with mock.patch(
             "users.mail.requests.post", return_value=FakeResponse()
         ) as post:
@@ -174,10 +174,10 @@ class MailTests(DanishTestCase):
     def test_admin_sends_a_welcome_mail_to_an_existing_user(self):
         admin = get_user_model().objects.create_superuser("boss", password="x")
         self.client.force_login(admin)
-        url = reverse("admin:silotrack_account", args=[self.user.id])
+        url = reverse("admin:lantern_track_account", args=[self.user.id])
         page = self.client.get(url)
         self.assertContains(page, "Har ikke fået en velkomstmail")
-        users_page = self.client.get(reverse("admin:silotrack_users"))
+        users_page = self.client.get(reverse("admin:lantern_track_users"))
         self.assertContains(
             users_page,
             '<span class="th-chip warn th-plain">Ingen velkomstmail</span>',
@@ -195,7 +195,7 @@ class MailTests(DanishTestCase):
         self.assertTrue(link.is_active)
         self.assertIn(link.token, post.call_args.kwargs["json"]["html"])
 
-        users_page = self.client.get(reverse("admin:silotrack_users"))
+        users_page = self.client.get(reverse("admin:lantern_track_users"))
         self.assertContains(
             users_page,
             '<span class="th-chip warn th-plain">Ingen velkomstmail</span>',
@@ -213,7 +213,7 @@ class MailTests(DanishTestCase):
     def test_welcome_mail_in_the_chosen_language(self):
         admin = get_user_model().objects.create_superuser("boss", password="x")
         self.client.force_login(admin)
-        url = reverse("admin:silotrack_account", args=[self.user.id])
+        url = reverse("admin:lantern_track_account", args=[self.user.id])
         self.assertContains(self.client.get(url), "Som nu (automatisk, lige nu dansk)")
         with mock.patch(
             "users.mail.requests.post", return_value=FakeResponse()
@@ -229,7 +229,7 @@ class MailTests(DanishTestCase):
         self.user.save(update_fields=["email"])
         admin = get_user_model().objects.create_superuser("boss", password="x")
         self.client.force_login(admin)
-        url = reverse("admin:silotrack_account", args=[self.user.id])
+        url = reverse("admin:lantern_track_account", args=[self.user.id])
         with mock.patch("users.mail.requests.post") as post:
             response = self.client.post(url, {"action": "welcome"}, follow=True)
         post.assert_not_called()
@@ -293,7 +293,7 @@ class MailTests(DanishTestCase):
             mail_jobs.weekly_digest()
         self.assertEqual(new.call_args.kwargs, {"days": 7, "limit": 5})
         html = post.call_args.kwargs["json"]["html"]
-        self.assertIn("Nyt på serveren til dig", html)
+        self.assertIn("Nyt på Silo til dig", html)
         self.assertIn("https://t.example/details/tmdb/tv/3/mindhunter", html)
 
     def test_weekly_digest_goes_out_when_new_titles_fail(self):
@@ -305,7 +305,7 @@ class MailTests(DanishTestCase):
         ):
             self.assertEqual(mail_jobs.weekly_digest(), 1)
         self.assertNotIn(
-            "Nyt på serveren til dig", post.call_args.kwargs["json"]["html"]
+            "Nyt på Silo til dig", post.call_args.kwargs["json"]["html"]
         )
 
     def test_weekly_digest_shows_picks_from_recent_watches(self):

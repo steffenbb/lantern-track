@@ -192,7 +192,7 @@ class SiloKeyHealthTests(DanishTestCase):
         self.user.is_superuser = True
         self.user.save()
         self.client.force_login(self.user)
-        response = self.client.get(reverse("admin:silotrack_health"))
+        response = self.client.get(reverse("admin:lantern_track_health"))
         self.assertContains(response, "Afvist af Silo")
         self.assertContains(response, "backup-nøgle")
 
@@ -203,7 +203,7 @@ class SiloKeyHealthTests(DanishTestCase):
         self.user.save()
         self.client.force_login(self.user)
         response = self.client.post(
-            reverse("admin:silotrack_health"), {"action": "check_keys"}
+            reverse("admin:lantern_track_health"), {"action": "check_keys"}
         )
         self.assertEqual(response.status_code, 302)
         delay.assert_called_once()

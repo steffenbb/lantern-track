@@ -93,6 +93,7 @@ class CustomListManager(models.Manager.from_queryset(CustomListQuerySet)):
                     ),
                 ),
             )
+            .select_related("owner")
             .prefetch_related("collaborators")
             .distinct()
             .order_by("name")
@@ -116,6 +117,13 @@ class CustomList(models.Model):
         blank=True,
         through="CustomListItem",
     )
+    show_on_home = models.BooleanField(default=False)
+    is_ai = models.BooleanField(default=False)
+    ai_prompt = models.TextField(blank=True, default="")
+    ai_filters = models.JSONField(default=dict, blank=True)
+    ai_limit = models.PositiveSmallIntegerField(default=30)
+    ai_last_refreshed = models.DateTimeField(null=True, blank=True)
+    ai_recent_ids = models.JSONField(default=list, blank=True)
 
     objects = CustomListManager()
 
@@ -123,6 +131,12 @@ class CustomList(models.Model):
         """Meta options for the model."""
 
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "name"],
+                name="%(app_label)s_customlist_unique_owner_name",
+            ),
+        ]
 
     def __str__(self):
         """Return the name of the custom list."""
@@ -298,6 +312,9 @@ class CustomListItem(models.Model):
     custom_list = models.ForeignKey(CustomList, on_delete=models.CASCADE)
     list_item_id = models.PositiveIntegerField(null=True, blank=True)
     date_added = models.DateTimeField(auto_now_add=True)
+    # The list's own order, set when someone orders it by hand in the apps;
+    # items added since (no position) come first, newest first.
+    position = models.PositiveIntegerField(null=True, blank=True)
 
     objects = CustomListItemManager()
 

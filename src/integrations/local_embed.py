@@ -66,6 +66,42 @@ def download():
     return download_files(REPO, FILES, folder())
 
 
+def cleanup_disabled_local_models(*, force=False):
+    """Remove local fallback model directories (bge-m3, granite-micro) when disabled."""
+    import shutil
+
+    if not force and getattr(settings, "LOCAL_AI_FALLBACK", False):
+        return {"skipped": "enabled"}
+    if not force and getattr(settings, "TESTING", False):
+        return {"skipped": "testing"}
+    removed = []
+    freed_bytes = 0
+    base = folder().parent
+    for name in ("bge-m3", "granite-micro"):
+        target = base / name
+        if not target.exists():
+            continue
+        size = 0
+        try:
+            for item in target.rglob("*"):
+                if item.is_file():
+                    size += item.stat().st_size
+            shutil.rmtree(target)
+        except OSError:
+            logger.warning("Could not remove disabled local model %s", target, exc_info=True)
+            continue
+        freed_bytes += size
+        removed.append(str(target))
+    if removed:
+        _model.clear()
+        logger.info(
+            "Removed disabled local fallback models (%d MB freed): %s",
+            freed_bytes // (1024 * 1024),
+            ", ".join(removed),
+        )
+    return {"removed": removed, "freed_bytes": freed_bytes}
+
+
 def download_files(repo, files, target):
     """Fetch {name: size} from repo into target, resuming .part files; a short summary."""
     import shutil

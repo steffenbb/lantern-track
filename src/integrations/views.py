@@ -36,17 +36,25 @@ logger = logging.getLogger(__name__)
 @require_POST
 def trakt_oauth(request):
     """View for initiating Trakt OAuth2 authorization flow."""
+    try:
+        trakt.check_client_id()
+    except helpers.MediaImportError as error:
+        messages.error(request, str(error))
+        return redirect("import_data")
+
     redirect_uri = app_helpers.build_absolute_app_url(
         request,
         reverse("import_trakt_private"),
     )
-    url = "https://trakt.tv/oauth/authorize"
+    url = "https://auth.trakt.tv/oauth/authorize"
     state = {
         "mode": request.POST["mode"],
         "frequency": request.POST["frequency"],
         "time": request.POST["time"],
         "redirect_uri": redirect_uri,
     }
+    code_verifier, code_challenge = trakt.generate_pkce_pair()
+    state["code_verifier"] = code_verifier
     state_token = secrets.token_urlsafe(32)
     request.session[state_token] = state
     return redirect(
@@ -57,6 +65,8 @@ def trakt_oauth(request):
                     'redirect_uri': redirect_uri,
                     'response_type': 'code',
                     'state': state_token,
+                    'code_challenge': code_challenge,
+                    'code_challenge_method': 'S256',
                 }
             )
         }",
@@ -80,7 +90,11 @@ def import_trakt_private(request):
         request,
         reverse("import_trakt_private"),
     )
-    oauth_callback = trakt.handle_oauth_callback(request, redirect_uri=redirect_uri)
+    oauth_callback = trakt.handle_oauth_callback(
+        request,
+        redirect_uri=redirect_uri,
+        code_verifier=state.get("code_verifier"),
+    )
     enc_token = helpers.encrypt(oauth_callback["refresh_token"])
 
     frequency = state["frequency"]
@@ -118,6 +132,12 @@ def import_trakt_public(request):
     username = request.POST.get("user")
     if not username:
         messages.error(request, _("Trakt username is required."))
+        return redirect("import_data")
+
+    try:
+        trakt.check_client_id()
+    except helpers.MediaImportError as error:
+        messages.error(request, str(error))
         return redirect("import_data")
 
     mode = request.POST["mode"]
@@ -502,6 +522,31 @@ def import_goodreads(request):
     return redirect("import_data")
 
 
+@require_POST
+def import_netflix(request):
+    """View for importing the Netflix watch history CSV."""
+    file = request.FILES.get("netflix_csv")
+
+    if not file:
+        messages.error(request, _("Netflix watch history CSV file is required."))
+        return redirect("import_data")
+
+    mode = request.POST["mode"]
+    tasks.import_netflix.delay(
+        file=_encode_uploaded_file(file),
+        user_id=request.user.id,
+        mode=mode,
+    )
+    messages.info(
+        request,
+        _(
+            "The task to import media from the Netflix watch history CSV"
+            " has been queued."
+        ),
+    )
+    return redirect("import_data")
+
+
 @require_GET
 def export_csv(request):
     """View for exporting all media data to a CSV file."""
@@ -534,12 +579,12 @@ def jellyfin_webhook(request, token):
         return HttpResponse("Missing payload", status=400)
 
     try:
-        payload = json.loads(data)
+        payload = json.loads(data, strict=False)
     except (ValueError, TypeError):
         logger.warning("Malformed JSON payload in Jellyfin webhook request")
-        return HttpResponse("Invalid payload", status=400)
+        return HttpResponse("Invalid JSON payload", status=400)
     if not isinstance(payload, dict):
-        return HttpResponse("Invalid payload", status=400)
+        return HttpResponse("Invalid JSON payload", status=400)
     processor = jellyfin.JellyfinWebhookProcessor()
     processor.process_payload(payload, user)
     return HttpResponse(status=200)
@@ -570,12 +615,12 @@ def plex_webhook(request, token):
         return HttpResponse(_("Missing payload"), status=400)
 
     try:
-        payload = json.loads(data)
+        payload = json.loads(data, strict=False)
     except (ValueError, TypeError):
         logger.warning("Malformed JSON payload in Plex webhook request")
-        return HttpResponse(_("Invalid payload"), status=400)
+        return HttpResponse(_("Invalid JSON payload"), status=400)
     if not isinstance(payload, dict):
-        return HttpResponse(_("Invalid payload"), status=400)
+        return HttpResponse(_("Invalid JSON payload"), status=400)
     processor = plex.PlexWebhookProcessor()
     processor.process_payload(payload, user)
     return HttpResponse(status=200)
@@ -604,12 +649,12 @@ def emby_webhook(request, token):
         return HttpResponse(_("Missing payload"), status=400)
 
     try:
-        payload = json.loads(data)
+        payload = json.loads(data, strict=False)
     except (ValueError, TypeError):
         logger.warning("Malformed JSON payload in Emby webhook request")
-        return HttpResponse(_("Invalid payload"), status=400)
+        return HttpResponse(_("Invalid JSON payload"), status=400)
     if not isinstance(payload, dict):
-        return HttpResponse(_("Invalid payload"), status=400)
+        return HttpResponse(_("Invalid JSON payload"), status=400)
     processor = emby.EmbyWebhookProcessor()
     processor.process_payload(payload, user)
     return HttpResponse(status=200)

@@ -1,6 +1,8 @@
 """Django settings for Yamtrack project."""
 
 import json
+import os
+import secrets
 import sys
 import warnings
 import zoneinfo
@@ -72,19 +74,48 @@ def secret(key, default=undefined, **kwargs):
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-_DEFAULT_SECRET_KEY = "ifx7bdUWo5EwC2NQNihjRjOrW00Cdv5Y"  # noqa: S105
-SECRET_KEY = config(
-    "SECRET",
-    default=secret("SECRET_FILE", default=_DEFAULT_SECRET_KEY),
-)
-
-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = config("DEBUG", default=False, cast=bool)
 
+_DEV_COMMANDS = (
+    "runserver",
+    "test",
+    "collectstatic",
+    "makemigrations",
+    "migrate",
+    "compilemessages",
+    "check",
+    "showmigrations",
+    "generate_openapi",
+)
+_IS_PYTEST = (
+    "PYTEST_CURRENT_TEST" in os.environ
+    or os.path.basename(sys.argv[0]) in ("pytest", "py.test")
+    or "pytest" in sys.modules
+)
+IS_PROD = not _IS_PYTEST and not any(cmd in sys.argv for cmd in ("runserver", "test"))
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = config(
+    "SECRET",
+    default=secret("SECRET_FILE", default=""),
+)
+if not SECRET_KEY:
+    if (
+        IS_PROD
+        and not DEBUG
+        and not any(cmd in sys.argv for cmd in _DEV_COMMANDS)
+    ):
+        raise ImproperlyConfigured(
+            "SECRET environment variable must be set in production."
+        )
+    # Ephemeral per-process fallback for local dev, tests, and build commands.
+    SECRET_KEY = secrets.token_urlsafe(50)
+
 INTERNAL_IPS = ["127.0.0.1"]
 
+# Kept configurable with "*" default for upstream self-hosters and internal
+# Docker/proxy hostnames; set ALLOWED_HOSTS explicitly in production.
 ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="*", cast=Csv())
 
 if ALLOWED_HOSTS != ["*"]:
@@ -100,7 +131,21 @@ URLS = config("URLS", default="", cast=Csv())
 
 for url in URLS:
     CSRF_TRUSTED_ORIGINS.append(url)
-    ALLOWED_HOSTS.append(urlparse(url).hostname)
+    hostname = urlparse(url).hostname
+    if hostname and hostname not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(hostname)
+
+if (
+    IS_PROD
+    and not DEBUG
+    and ALLOWED_HOSTS == ["*"]
+    and not any(cmd in sys.argv for cmd in _DEV_COMMANDS)
+):
+    warnings.warn(
+        "ALLOWED_HOSTS is set to ['*'] in production; set ALLOWED_HOSTS explicitly.",
+        RuntimeWarning,
+        stacklevel=1,
+    )
 
 if BASE_URL:
     CSRF_COOKIE_PATH = BASE_URL + "/"
@@ -171,6 +216,7 @@ MIDDLEWARE = [
     # A slow catalog gives up on a row; the row asks again shortly
     "app.middleware.CatalogBusyMiddleware",
     "app.opdag_snapshot.OpdagSnapshotMiddleware",
+    "api.middleware.ApiEnabledMiddleware",
     # Convert HTML 404s for API requests into JSON responses
     "api.middleware.ApiJsonErrorMiddleware",
 ]
@@ -284,7 +330,7 @@ CACHES = {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
         "TIMEOUT": CACHE_TIMEOUT,
-        "VERSION": 20,
+        "VERSION": 21,
         "KEY_PREFIX": KEY_PREFIX,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
@@ -354,6 +400,7 @@ LANGUAGE_CODE = config("LANGUAGE_CODE", default="en")
 LANGUAGES = [
     ("da", "Dansk"),
     ("en", "English"),
+    ("de-de", "Deutsch"),
     ("it-it", "Italiano"),
 ]
 
@@ -378,11 +425,6 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 if BASE_URL:
     STATIC_URL = f"{BASE_URL}/static/"
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/stable/ref/settings/#default-auto-field
-
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
 # Auth settings
 
 LOGIN_URL = "account_login"
@@ -400,15 +442,17 @@ VERSION = config("VERSION", default="dev")
 
 ADMIN_ENABLED = config("ADMIN_ENABLED", default=False, cast=bool)
 
+API_ENABLED = config("API_ENABLED", default=True, cast=bool)
+
 # Accounts given admin access at startup (comma-separated usernames)
 ADMIN_USERNAMES = config("ADMIN_USERNAMES", default="", cast=Csv())
 
 TRACK_TIME = config("TRACK_TIME", default=True, cast=bool)
 
-# SiloTrack settings
+# Lantern Track settings
 
 # Name shown in the UI, page titles and the web app manifest
-APP_NAME = config("APP_NAME", default="SiloTrack")
+APP_NAME = config("APP_NAME", default="Lantern Track")
 # Display name of the connected Silo server (used in FAQ/templates)
 SERVER_NAME = config("SERVER_NAME", default="Silo")
 
@@ -432,7 +476,7 @@ SILO_DANISH_LIBRARIES = [
     for item in config("SILO_DANISH_LIBRARIES", default="", cast=Csv())
     if item.strip().isdigit()
 ]
-# SiloBooks: Silo's audiobooks and e-books, same login (welcome mail, Home card)
+# Lantern Books: Silo's audiobooks and e-books, same login (welcome mail, Home card)
 BOOKS_URL = config("BOOKS_URL", default="").rstrip("/")
 # The address Jellyfin apps (Infuse, Moonfin...) connect to; empty uses what Silo reports
 SILO_JELLYFIN_URL = config("SILO_JELLYFIN_URL", default="").rstrip("/")
@@ -440,7 +484,7 @@ SILO_JELLYFIN_URL = config("SILO_JELLYFIN_URL", default="").rstrip("/")
 # Mail through Resend. Without a key, mails are logged and marked failed.
 RESEND_API_KEY = config("RESEND_API_KEY", default="")
 RESEND_WEBHOOK_SECRET = config("RESEND_WEBHOOK_SECRET", default="")
-MAIL_FROM = config("MAIL_FROM", default="SiloTrack <noreply@example.com>")
+MAIL_FROM = config("MAIL_FROM", default="Lantern Track <noreply@example.com>")
 MAIL_REPLY_TO = config("MAIL_REPLY_TO", default="")
 # The address links in mails point to
 SITE_URL = config(
@@ -475,12 +519,38 @@ SILO_BRIDGE_SECRET = config(
     default=secret("SILO_BRIDGE_SECRET_FILE", default=""),
 )
 
-# Shared secret SiloBooks sends with audiobook progress. The endpoint
-# answers 404 while it is empty.
-SILOTRACK_BOOK_SECRET = config(
-    "SILOTRACK_BOOK_SECRET",
-    default=secret("SILOTRACK_BOOK_SECRET_FILE", default=""),
+# Shared secret Lantern Books sends with audiobook progress. The endpoint
+# answers 404 while it is empty. Falls back to SILOTRACK_BOOK_SECRET for
+# existing deployments.
+LANTERN_BOOK_SECRET = config(
+    "LANTERN_BOOK_SECRET",
+    default=secret(
+        "LANTERN_BOOK_SECRET_FILE",
+        default=config(
+            "SILOTRACK_BOOK_SECRET",
+            default=secret("SILOTRACK_BOOK_SECRET_FILE", default=""),
+        ),
+    ),
 )
+
+# Shared secret lantern-tv-api (the server behind the Android phone and TV apps)
+# sends as a bearer token to /api/app/v1/ (integrations.app_api). Every route
+# answers 404 while it is empty.
+APP_API_SECRET = config(
+    "APP_API_SECRET",
+    default=secret("APP_API_SECRET_FILE", default=""),
+)
+
+# Optional separate secret for /api/app/v1/admin/* endpoints; falls back to
+# APP_API_SECRET when empty so existing BFF deployments continue working.
+ADMIN_API_SECRET = config(
+    "ADMIN_API_SECRET",
+    default=secret("ADMIN_API_SECRET_FILE", default=""),
+)
+
+# Optional URL shown in welcome / getting-started pages for downloading the
+# companion Lantern TV / Android app; empty hides the callout.
+LANTERN_TV_DOWNLOAD_URL = config("LANTERN_TV_DOWNLOAD_URL", default="").strip()
 
 SPECTACULAR_ENABLE_SERVE = config(
     "SPECTACULAR_ENABLE_SERVE",
@@ -494,9 +564,9 @@ SPECTACULAR_LOCAL_SERVER = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "SiloTrack API",
-    "DESCRIPTION": "OpenAPI schema for SiloTrack's API (based on Yamtrack)",
-    "VERSION": "0.1.2",
+    "TITLE": "Lantern Track API",
+    "DESCRIPTION": "OpenAPI schema for Lantern Track's API (based on Yamtrack)",
+    "VERSION": "0.1.6",
     "LICENSE": {
         "name": "GNU AFFERO GENERAL PUBLIC LICENSE v3.0",
         "url": "https://github.com/FuzzyGrim/Yamtrack/blob/dev/LICENSE",
@@ -520,12 +590,16 @@ SPECTACULAR_SETTINGS = {
         "SourceCompleteEnum": "api.helpers.SOURCES_COMPLETE_VALID_LIST",
         "MediaTypeEnum": "api.helpers.MEDIA_TYPE_VALID_LIST",
         "MediaTypeCompleteEnum": "api.helpers.MEDIA_TYPE_COMPLETE_VALID_LIST",
+        "PreferenceLayoutEnum": "users.models.LayoutChoices",
+        "PreferenceSortEnum": "users.models.MediaSortChoices",
     },
 }
 
 TZ = zoneinfo.ZoneInfo(TIME_ZONE)
 
-IMG_NONE = "https://www.themoviedb.org/assets/2/v4/glyphicons/basic/glyphicons-basic-38-picture-grey-c2ebdbb057f2a7614185931650f8cee23fa137b93812ccb132b9df511df1cfac.svg"
+# Placeholder for items without artwork. It is served from Yamtrack's own
+# static files so it does not depend on an external host.
+IMG_NONE = f"{BASE_URL or ''}/static/img/none.svg"
 
 REQUEST_TIMEOUT = 120  # seconds
 PER_PAGE = 24
@@ -637,7 +711,7 @@ TRAKT_API = config(
     "TRAKT_API",
     default=secret(
         "TRAKT_API_FILE",
-        "b4d9702b11cfaddf5e863001f68ce9d4394b678926e8a3f64d47bf69a55dd0fe",
+        "",
     ),
 )
 
@@ -751,9 +825,9 @@ CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#task-serializer
 CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#std-setting-accept_content
 CELERY_ACCEPT_CONTENT = ["json"]
-CELERY_RESULT_SERIALIZER = "json"
 
 
 DAILY_DIGEST_HOUR = config(
@@ -761,23 +835,35 @@ DAILY_DIGEST_HOUR = config(
     default=8,
     cast=int,
 )
+# Hosts of private networks that notifications can be sent to
+NOTIFICATION_ALLOWED_HOSTS = config(
+    "NOTIFICATION_ALLOWED_HOSTS",
+    default="",
+    cast=Csv(),
+)
 USER_MESSAGE_RETENTION_DAYS = config(
     "USER_MESSAGE_RETENTION_DAYS",
     default=30,
     cast=int,
 )
+LOCAL_AI_FALLBACK = config("LOCAL_AI_FALLBACK", default=False, cast=bool)
 CELERY_BEAT_SCHEDULE = {
-    "fetch_local_embed": {
-        "task": "AI: fetch the local search model",
-        "schedule": crontab(
-            hour=2, minute=41
-        ),  # once; after that it finds the files there
-    },
+    **(
+        {
+            "fetch_local_embed": {
+                "task": "AI: fetch the local search model",
+                "schedule": crontab(
+                    hour=2, minute=41
+                ),  # once; after that it finds the files there
+            }
+        }
+        if LOCAL_AI_FALLBACK
+        else {}
+    ),
     "silo_plot_neighbours": {
         "task": "Silo: plot neighbours",
-        "schedule": crontab(
-            hour=3, minute=17
-        ),  # nightly: new titles become neighbours of old ones
+        # Nightly at 02:12 (~14 min): clear of 02:41 fetch, 03:00-04:00 window, and 03:40 backup
+        "schedule": crontab(hour=2, minute=12),
     },
     "danish_plots": {
         "task": "AI: Danish plot texts",
@@ -787,8 +873,8 @@ CELERY_BEAT_SCHEDULE = {
     },
     "silo_cowatch_map": {
         "task": "Silo: co-watch map",
-        # Every 6 hours: what Trakt read since places titles anew; then the catalog is rebuilt
-        "schedule": crontab(hour="3,9,15,21", minute=5),
+        # Every 6 hours at :11: clear of :03 opdag_refresh, :17 trakt_related, and plot neighbours
+        "schedule": crontab(hour="3,9,15,21", minute=11),
     },
     "opdag_refresh": {
         "task": "Opdag: refresh snapshots",
@@ -809,7 +895,7 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60 * 10,  # every 10 minutes
     },
     "silo_collections_all": {
-        "task": "Silo: SiloTrack rows and lists",
+        "task": "Silo: Lantern Track rows and lists",
         # Daily: the shown lists and SmartLists both ways; users whose lists did not
         # change are skipped without a Silo call (silo_collections.lists_need_sync)
         "schedule": crontab(hour=15, minute=47),
@@ -823,12 +909,13 @@ CELERY_BEAT_SCHEDULE = {
     "movielens_build": {
         "task": "MovieLens: fetch and build",
         # Looks each night; fetches and builds only when there is no file for this version.
-        # Scheduled away from the nightly backup and full catalog read to avoid load spikes.
+        # 05:11, not 03:41: then it met the 03:40 backup and the full catalog read, and
+        # the site stopped answering for 25 minutes (18 Dec 2026)
         "schedule": crontab(hour=5, minute=11),
     },
     "books_home_rows": {
         "task": "Books: home rows",
-        "schedule": crontab(minute=44),  # hourly: "Lyt eller læs" from SiloBooks
+        "schedule": crontab(minute=44),  # hourly: "Lyt eller læs" from Lantern Books
     },
     "books_adaptations": {
         "task": "Books: adaptations",
@@ -839,6 +926,18 @@ CELERY_BEAT_SCHEDULE = {
     "trakt_related": {
         "task": "Silo: Trakt related titles",
         "schedule": crontab(minute=17),  # hourly, a slice of the catalog each time
+    },
+    "ai_lists_refresh": {
+        "task": "AI lists: refresh active lists",
+        # Every 3 hours at :42, clear of :35 collections and before :50 page prebuild
+        "schedule": crontab(hour="*/3", minute=42),
+    },
+    "app_api_prebuild": {
+        "task": "App API: prebuild the next window",
+        # Hourly at :50; it builds only when a 3-hour window (taste_model.slot, UTC)
+        # flips within the quarter hour (whatever CELERY_TIMEZONE is), so the apps'
+        # first look after it is warm. Clear of :41 and the blend tuning at :53
+        "schedule": crontab(minute=50),
     },
     "taste_model_evaluate": {
         "task": "Taste model: evaluation",
@@ -864,20 +963,14 @@ CELERY_BEAT_SCHEDULE = {
     "silo_plot_vectors": {
         "task": "Silo: plot vectors",
         "schedule": crontab(
-            minute=27
-        ),  # after the hourly TMDB run; seconds once caught up
+            minute=31
+        ),  # offset from danish_plots (:27) so Workers AI limits don't collide
     },
     "silo_tag_check": {
         "task": "Silo: tag check",
         "schedule": crontab(
             minute=47
         ),  # up to CHECKS_PER_RUN close calls an hour, within the day's ceiling
-    },
-    "silo_tag_check_sprint": {
-        "task": "Silo: tag check sprint",
-        "schedule": crontab(
-            minute="*/10"
-        ),  # one day at full speed (tags.SPRINT_DAY), then nothing
     },
     "silo_tag_picks": {
         "task": "Silo: tag picks",
@@ -887,8 +980,8 @@ CELERY_BEAT_SCHEDULE = {
     },
     "silo_catalog_full": {
         "task": "Silo: catalog full",
-        # Weekly (Sunday 05:11): full catalog pass to detect titles removed from Silo
-        "schedule": crontab(day_of_week=0, hour=5, minute=11),
+        # Weekly (Sunday 05:43): offset from movielens_build (05:11) to avoid heavy-job contention
+        "schedule": crontab(day_of_week=0, hour=5, minute=43),
     },
     "silo_new_seasons": {
         "task": "Silo: new seasons",
@@ -931,26 +1024,6 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 60 * 60 * 24,  # every 24 hours
     },
 }
-
-IS_PROD = not any(cmd in sys.argv for cmd in ("runserver", "test"))
-if (
-    IS_PROD
-    and not DEBUG
-    and SECRET_KEY == _DEFAULT_SECRET_KEY
-    and not any(
-        cmd in sys.argv
-        for cmd in (
-            "collectstatic",
-            "makemigrations",
-            "migrate",
-            "compilemessages",
-            "check",
-            "showmigrations",
-            "generate_openapi",
-        )
-    )
-):
-    raise ImproperlyConfigured("SECRET environment variable must be set in production.")
 
 if IS_PROD:
     ALLAUTH_TRUSTED_CLIENT_IP_HEADER = "X-Real-IP"
@@ -1011,7 +1084,7 @@ if BASE_URL:
         ACCOUNT_LOGOUT_REDIRECT_URL = urljoin(BASE_URL, ACCOUNT_LOGOUT_REDIRECT_URL)
     SESSION_COOKIE_PATH = BASE_URL + "/"
 
-SOCIALACCOUNT_LOGIN_ON_GET = True
+SOCIALACCOUNT_LOGIN_ON_GET = False
 
 SOCIAL_PROVIDERS = config("SOCIAL_PROVIDERS", default="", cast=Csv())
 INSTALLED_APPS += SOCIAL_PROVIDERS

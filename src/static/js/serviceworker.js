@@ -1,4 +1,4 @@
-// SiloTrack keeps nothing offline. The old worker cached the start page
+// Lantern Track keeps nothing offline. The old worker cached the start page
 // and icons for good ("yamtrack-v1"), so installed apps kept the old name and
 // icon: this version removes those caches, and shows push notifications.
 self.addEventListener('install', () => self.skipWaiting());
@@ -19,7 +19,7 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || 'SiloTrack', {
+    self.registration.showNotification(data.title || 'Lantern Track', {
       body: data.body || '',
       icon: '/static/favicon/android-chrome-192x192.png?v=2',
       badge: '/static/favicon/favicon-32x32.png',

@@ -24,6 +24,7 @@ from integrations.imports import (
     imdb,
     kitsu,
     mal,
+    netflix,
     simkl,
     steam,
     trakt,
@@ -181,6 +182,12 @@ def import_goodreads(file, user_id, mode):
     return import_media(goodreads.importer, _decode_uploaded_file(file), user_id, mode)
 
 
+@shared_task(name="Import from Netflix")
+def import_netflix(file, user_id, mode):
+    """Celery task for importing the Netflix watch history."""
+    return import_media(netflix.importer, _decode_uploaded_file(file), user_id, mode)
+
+
 def _silo_message(user, level, message):
     """Leave a notification the user sees on their next page load."""
     UserMessage.objects.create(user=user, level=level, message=message)
@@ -195,7 +202,7 @@ def _silo_user(user_id):
 
 @shared_task(name="Silo: import history")
 def silo_import_history(user_id):
-    """Copy the user's whole Silo watch history into SiloTrack."""
+    """Copy the user's whole Silo watch history into Lantern Track."""
     user = _silo_user(user_id)
     if user is None:
         return "not connected"
@@ -239,7 +246,7 @@ def silo_import_history(user_id):
 
 @shared_task(name="Silo: export history")
 def silo_export_history(user_id):
-    """Mark everything watched in SiloTrack as watched in Silo."""
+    """Mark everything watched in Lantern Track as watched in Silo."""
     user = _silo_user(user_id)
     if user is None:
         return "not connected"
@@ -586,15 +593,15 @@ def silo_check_keys():
 
 @shared_task(name="Mail: weekly digest")
 def mail_weekly_digest():
-    """Send everyone with an email address their week on SiloTrack."""
+    """Send everyone with an email address their week on Silo."""
     from users import mail_jobs
 
     return mail_jobs.weekly_digest()
 
 
-@shared_task(name="Mail: SiloBooks announcement")
+@shared_task(name="Mail: Lantern Books announcement")
 def mail_books_announcement():
-    """Once: tell everyone with an email address about SiloBooks (no one twice)."""
+    """Once: tell everyone with an email address about Lantern Books (no one twice)."""
     from users import mail_jobs
 
     return mail_jobs.books_announcement()
@@ -618,7 +625,7 @@ def silo_renew_keys_lacking_scopes():
 
 @shared_task(name="Silo: apply start screen")
 def silo_apply_preset(silo_username, encrypted_password, profile_ids=None):
-    """Sign in to Silo as a user and give profiles the SiloTrack setup.
+    """Sign in to Silo as a user and give profiles the Silo setup.
 
     The password comes encrypted, as it is stored for welcome links, so it
     is never in the task queue in plain text. The result is kept for the
@@ -640,7 +647,7 @@ def silo_apply_preset(silo_username, encrypted_password, profile_ids=None):
             for profile_id in profile_ids or [session.account.profile_id]:
                 report = silo_onboarding.apply_preset(session, profile_id)
                 silo_onboarding.remember_report(silo_username, report)
-        # A fresh start screen: SiloTrack's rows back in, named in the user's language
+        # A fresh start screen: Lantern Track's rows back in, named in the user's language
         for user_id in (
             get_user_model()
             .objects.filter(
@@ -772,7 +779,15 @@ def silo_catalog_full():
             ),
         )
     # Only drop gone titles when the full pass wasn't aborted by a rate limit
-    gone = 0 if silo.is_rate_limited() else silo_catalog.forget_gone()
+    # and at least one user had a complete non-empty catalog sync succeed.
+    any_succeeded = any(
+        isinstance(value, int) and value > 0 for value in (found or {}).values()
+    )
+    gone = (
+        silo_catalog.forget_gone()
+        if (not silo.is_rate_limited() and any_succeeded)
+        else 0
+    )
     enriched = silo_catalog.enrich(limit=silo_catalog.ENRICH_NIGHTLY)
     if enriched:
         person_alerts.check(started)
@@ -836,12 +851,12 @@ def silo_catalog_store(urgent=False):
 
 
 @shared_task(name="Silo: plot vectors")
-@memory_guard.heavy(need=memory_guard.BUILD_FREE_MB)
-def silo_plot_vectors():
+@memory_guard.heavy(build=True)
+def silo_plot_vectors(force=False):
     """Start reading new plots into vectors; rebuild the catalog after a run."""
     from integrations import plots
 
-    return plots.tick()
+    return plots.tick(force=force)
 
 
 @shared_task(name="Silo: plot neighbours")
@@ -880,10 +895,15 @@ def danish_plots():
 def fetch_local_embed():
     """Once (then each night a no-op): the models for when Cloudflare's allowance is used up.
 
-    bge-m3 for searches, then Granite micro for tag checks.
+    bge-m3 for searches, then Granite micro for tag checks. When LOCAL_AI_FALLBACK
+    is False (default), removes any leftover model files to reclaim disk space.
     """
+    from django.conf import settings
+
     from integrations import local_embed, local_llm
 
+    if not getattr(settings, "LOCAL_AI_FALLBACK", False):
+        return local_embed.cleanup_disabled_local_models()
     found = {"search": local_embed.download()}
     if found["search"].get("ready"):
         found["tags"] = local_llm.download()
@@ -932,7 +952,7 @@ def silo_requests_follow_up():
     return sum(result for result in results if isinstance(result, int))
 
 
-@shared_task(name="Silo: SiloTrack rows and lists")
+@shared_task(name="Silo: Lantern Track rows and lists")
 @memory_guard.heavy()
 def silo_collections_all():
     """The shown lists in everyone's Silo, both ways (the rows are made on their own pace)."""
@@ -977,7 +997,7 @@ def silo_collections_lists(user_id):
     return silo_collections.sync_user(user, lists_only=True)
 
 
-@shared_task(name="Silo: remove SiloTrack rows")
+@shared_task(name="Silo: remove Silo rows")
 def silo_collections_remove(user_id):
     """Delete the rows' collections of a user who turned them off."""
     from integrations import silo_collections
@@ -1012,7 +1032,7 @@ def silo_collections_lists_all():
     }
 
 
-@shared_task(name="Silo: SiloTrack rows for one user")
+@shared_task(name="Silo: Lantern Track rows for one user")
 def silo_collections_all_one(user_id):
     """Rows and lists for one user, right after they turned the rows on."""
     from integrations import silo_collections
@@ -1024,7 +1044,7 @@ def silo_collections_all_one(user_id):
 @shared_task(name="Silo: Til dig rows")
 @memory_guard.heavy()
 def silo_collections_for_you():
-    """Fill SiloTrack's rows again on each user's pace, right after Opdag's snapshots.
+    """Fill Lantern Track's rows again on each user's pace, right after Opdag's snapshots.
 
     Every row is worked out again from the taste as it is now, "Til dig"
     included, and the evening's row follows the hour. The first run of an
@@ -1128,7 +1148,7 @@ def taste_model_evaluate():
 
 @shared_task(name="Books: home rows")
 def books_home_rows():
-    """The "Lyt eller læs" row from SiloBooks, for every active user."""
+    """The "Lyt eller læs" row from Lantern Books, for every active user."""
     from integrations import book_home
 
     return book_home.refresh_all()
@@ -1148,7 +1168,72 @@ def books_home_row_one(user_id):
 
 @shared_task(name="Books: adaptations")
 def books_adaptations():
-    """Films and series based on SiloBooks's books, and authors with a TMDB page."""
+    """Films and series based on Lantern Books's books, and authors with a TMDB page."""
     from integrations import adaptations
 
     return adaptations.rebuild()
+
+
+@shared_task(name="App API: build a page")
+def app_api_build_page(user_id, page, lang, token=None):
+    """Build one app page in the background (integrations.app_api.cached_page).
+
+    token: the build lock's, which this job frees (only while it still holds it).
+    """
+    from integrations import app_api
+
+    user = get_user_model().objects.filter(id=user_id).first()
+    try:
+        if user is None or page not in app_api.PAGES:
+            return
+        with translation.override(lang):
+            app_api.store_page(user, page)
+    finally:
+        app_api.release_lock(user_id, page, lang, token)
+
+
+@shared_task(name="App API: prebuild the next window")
+def app_api_prebuild_next_window():
+    """Build active app users' pages of the next "Til dig" window before it starts."""
+    from integrations import app_api
+
+    return app_api.prebuild_next_window()
+
+
+@shared_task(name="AI lists: refresh active lists")
+def refresh_ai_lists():
+    """Rotate every AI CustomList every 3 hours so lists stay fresh."""
+    from django.core.cache import cache
+    from django.utils import translation
+
+    from app import ai_lists
+    from integrations import app_api
+    from lists.models import CustomList
+
+    lock_key = "ai-lists-refresh-running"
+    if not cache.add(lock_key, 1, 20 * 60):
+        return {"skipped": "already running"}
+    refreshed = 0
+    users_to_invalidate = set()
+    try:
+        for custom_list in CustomList.objects.filter(is_ai=True).select_related("owner").prefetch_related("collaborators"):
+            if not custom_list.owner.is_active:
+                continue
+            lang = getattr(custom_list.owner, "ui_language", None) or "da"
+            try:
+                with translation.override(lang):
+                    ai_lists.refresh_ai_list(custom_list, user=custom_list.owner, reparse=False)
+                refreshed += 1
+                if custom_list.show_on_home:
+                    users_to_invalidate.add(custom_list.owner)
+                    users_to_invalidate.update(custom_list.collaborators.all())
+            except Exception:
+                logger.warning("AI list refresh failed for %s", custom_list.id, exc_info=True)
+        for u in users_to_invalidate:
+            try:
+                app_api.forget_pages(u)
+            except Exception:
+                logger.warning("Failed to invalidate pages for %s after AI list refresh", u.id, exc_info=True)
+    finally:
+        cache.delete(lock_key)
+    return {"refreshed": refreshed}

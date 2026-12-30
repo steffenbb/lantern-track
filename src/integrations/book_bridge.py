@@ -1,7 +1,7 @@
-"""Audiobook progress from SiloBooks, and the reader's Silo key for e-books.
+"""Audiobook progress from Lantern Books, and the reader's Silo key for e-books.
 
-SiloBooks (the Silo audiobook app) posts listening progress here so the
-book shows up In progress or Completed. Guarded by SILOTRACK_BOOK_SECRET,
+Lantern Books (the Silo audiobook app) posts listening progress here so the
+book shows up In progress or Completed. Guarded by LANTERN_BOOK_SECRET,
 sent as a bearer token; the route answers 404 while the secret is unset.
 
 Updates are idempotent and never move a book backwards: a stale update with
@@ -38,7 +38,7 @@ MAX_TEXT = 500
 
 
 def _authorized(request):
-    expected = settings.SILOTRACK_BOOK_SECRET
+    expected = settings.LANTERN_BOOK_SECRET
     if not expected:
         raise Http404
     scheme, _, token = request.headers.get("Authorization", "").partition(" ")
@@ -57,7 +57,7 @@ def find_user(silo_username):
     """Map a Silo login name to the Yamtrack account, as Silo sign-in does.
 
     An exact Silo name or username wins; otherwise the name may differ in
-    case, spaces or punctuation ("Alex Example" and "alex-example"), and
+    case, spaces or punctuation ("Steffen Bakke" and "steffen-bakke"), and
     is used only when it points at exactly one account.
     """
     name = (silo_username or "").strip()
@@ -86,7 +86,7 @@ def find_user(silo_username):
     if len(candidates) == 1:
         return next(iter(candidates.values()))
     logger.info(
-        "SiloBooks reader %r matches %s accounts",
+        "Lantern Books reader %r matches %s accounts",
         name,
         len(candidates),
     )
@@ -159,7 +159,7 @@ def match_book(book):
     else:
         # No catalogue entry: a manual book, stable across retries
         seed = book.get("id") or f"{_norm(title)}|{_norm(author)}"
-        media_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"silobooks:{seed}"))
+        media_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"lantern-books:{seed}"))
         match = (Sources.MANUAL.value, media_id, title or "Unknown", settings.IMG_NONE)
     cache.set(key, match, MATCH_TTL)
     return match
@@ -245,7 +245,7 @@ def apply_progress(user, match, fraction, *, finished):
 @csrf_exempt
 @require_POST
 def book_progress(request):
-    """Record audiobook progress sent by SiloBooks."""
+    """Record audiobook progress sent by Lantern Books."""
     if not _authorized(request):
         return HttpResponse(status=401)
     try:
@@ -265,7 +265,7 @@ def book_progress(request):
 
     user = find_user(body.get("silo_username"))
     if user is None:
-        # Not an error to retry: the reader has no SiloTrack account
+        # Not an error to retry: the reader has no Lantern Track account
         return JsonResponse({"tracked": False, "reason": "unknown user"})
     book_api.seen_reader(user)
 
@@ -301,7 +301,7 @@ def book_progress(request):
 def book_plan(request):
     """Add a book to the reader's Planned list, or take it off again.
 
-    Sent by SiloBooks when the reader marks a book "want to read". Taking a
+    Sent by Lantern Books when the reader marks a book "want to read". Taking a
     book off only removes a plan that never started; real progress stays.
     """
     if not _authorized(request):
@@ -355,7 +355,7 @@ def book_plan(request):
 @csrf_exempt
 @require_POST
 def silo_key(request):
-    """Give SiloBooks one reader's own Silo key, so it can show their e-books.
+    """Give Lantern Books one reader's own Silo key, so it can show their e-books.
 
     Only the account the Silo login name maps to (as for progress) is
     answered, and only while its key works; the key acts as that reader's

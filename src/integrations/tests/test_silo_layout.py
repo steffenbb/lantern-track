@@ -21,7 +21,7 @@ def _link(kind, shown=0, started=0):
 
 
 def _preset_page():
-    """The default preset's start screen with SiloTrack's rows put in a block."""
+    """The default preset's start screen with Lantern Track's rows put in a block."""
     rows = []
     for entry in silo_preset.DEFAULT_PRESET["home"]["rows"]:
         row = {
@@ -42,7 +42,7 @@ def _preset_page():
             ("because", "Fordi du så Dune"),
             ("friends", "Dine venner anbefaler"),
             ("season", "Jul i Silo"),
-            ("top", "Bedst på SiloTrack"),
+            ("top", "Bedst på Silo"),
             ("after", "Efter Severance"),
             ("list", "Weekend"),
             ("released", "Senest udgivet"),

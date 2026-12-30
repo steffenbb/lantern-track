@@ -8,11 +8,11 @@ Currently configured languages:
 - `en` (English, default for anonymous pages unless `LANGUAGE_CODE` says otherwise)
 - `it-it` (Italian, inherited from upstream Yamtrack)
 
-## Translating SiloTrack
+## Translating Lantern Track
 
-SiloTrack has no Crowdin project. Translations live in the repository as `.po` files in `src/locale/<locale>/LC_MESSAGES/` and are changed through normal pull requests.
+Lantern Track has no Crowdin project. Translations live in the repository as `.po` files in `src/locale/<locale>/LC_MESSAGES/` and are changed through normal pull requests.
 
-Upstream Yamtrack manages its own translations on [Crowdin](https://crowdin.com/project/yamtrack). Strings that also exist upstream (anything not specific to Silo) can be translated there as well, so every Yamtrack user benefits; SiloTrack picks them up when it syncs with upstream.
+Upstream Yamtrack manages its own translations on [Crowdin](https://crowdin.com/project/yamtrack). Strings that also exist upstream (anything not specific to Silo) can be translated there as well, so every Yamtrack user benefits; Lantern Track picks them up when it syncs with upstream.
 
 Strings that haven't been translated yet are shown in English.
 

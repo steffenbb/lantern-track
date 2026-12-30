@@ -1,8 +1,9 @@
 """Cloudflare Workers AI: one daily budget for everything that calls it.
 
-When using Cloudflare Workers Paid, 10,000 neurons a day are included (reset at
-00:00 UTC) and additional usage is billed per 1,000 neurons. MONTHLY_EXTRA_USD
-caps monthly spend past the daily included allowance. Plot
+The account is on Workers Paid: 10,000 neurons a day are included (reset at
+00:00 UTC) and the rest cost $0.011 per 1,000. We may spend MONTHLY_EXTRA_USD
+($3) a month on that rest: each day has its free 10,000, and what goes past
+them comes out of the month's pool (about 272,000 neurons). Plot
 vectors, tags and mood search all draw from it, so each use is counted here
 (an estimate from the text's length, priced like Cloudflare does):
 
@@ -41,12 +42,12 @@ LARGE_MODEL = "@cf/google/gemma-4-26b-a4b-it"  # unknown models are priced like 
 # The Danish texts (app.ai_text): the model that wrote the best Danish when they were compared
 TEXT_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct"
 INCLUDED_NEURONS = 10_000  # a day, included in Workers Paid, for the whole account
-# SiloBooks uses the same account and stops at this many a day (its MOODS_AI_NEURONS_PER_DAY);
+# Lantern Books uses the same account and stops at this many a day (its MOODS_AI_NEURONS_PER_DAY);
 # we cannot see its calls, so our share of the included neurons is the rest
 BOOK_APP_NEURONS = 2_500
 MONTHLY_EXTRA_USD = 5.0  # the most we spend a month past the included neurons
-# Optional per-month paid-use offset (YYYYMM -> USD) for spend not counted by this server
-UNCOUNTED_USD: dict[str, float] = {}
+# Paid use this server did not count (Cloudflare's dashboard said $1.54 on 14 Dec 2026, we had $0.73)
+UNCOUNTED_USD = {"202612": 0.81}
 USD_PER_NEURON = 0.011 / 1000
 SEARCH_RESERVE_SHARE = (
     0.1  # of the month's pool kept for searches (background work stops before it)
@@ -95,7 +96,7 @@ def configured():
 
 
 def included_neurons():
-    """Our part of the neurons included each day (WORKER_DAILY_NEURONS, else the account's less SiloBooks's)."""
+    """Our part of the neurons included each day (WORKER_DAILY_NEURONS, else the account's less Lantern Books's)."""
     try:
         return float(
             os.environ.get("WORKER_DAILY_NEURONS", INCLUDED_NEURONS - BOOK_APP_NEURONS)
@@ -305,10 +306,39 @@ def gateway_headers(name, feature, keep_text=True):
     return headers
 
 
+# Disabled in Gunicorn web workers (config/gunicorn.py) unless WORKERS_AI_LOCAL_IN_WEB is set,
+# so a Cloudflare outage never loads the 2.27 GB numpy bge-m3 model inside an HTTP thread.
+ALLOW_LOCAL_EMBED_QUERY = True
+
+
 def out_of_allowance(text):
     """Whether Cloudflare's error says the day's allowance is used up."""
-    lowered = text.lower()
-    return "4006" in text or "allocation" in lowered
+    if not text:
+        return False
+    try:
+        payload = json.loads(text)
+    except (TypeError, ValueError):
+        payload = None
+    if isinstance(payload, dict):
+        errors = payload.get("errors")
+        if isinstance(errors, list):
+            for err in errors:
+                if not isinstance(err, dict):
+                    continue
+                if err.get("code") in (4006, "4006"):
+                    return True
+                msg = str(err.get("message") or "").lower()
+                if "daily free allocation" in msg or "neuron allocation" in msg:
+                    return True
+            return False
+    lowered = str(text).lower()
+    return (
+        "daily free allocation" in lowered
+        or "neuron allocation" in lowered
+        or "used up your daily" in lowered
+        or '"code": 4006' in lowered
+        or '"code":4006' in lowered
+    )
 
 
 def tokens(text):
@@ -391,6 +421,8 @@ def embed_query(text, timeout=2.0):
         count(tokens(text) * NEURONS_PER_TOKEN[EMBED_MODEL])
         vector = [float(x) for x in data[0]]
     except Unavailable:
+        if not ALLOW_LOCAL_EMBED_QUERY:
+            raise
         vector = _here([text])[
             0
         ]  # the same model on this server, until Cloudflare can again
@@ -460,6 +492,20 @@ def _answer(result):
     return answer
 
 
+def _usage_neurons(model, system, user, text_out, result):
+    usage = result.get("usage") or {}
+    spent_in = usage.get("prompt_tokens") or tokens(system) + tokens(user)
+    spent_out = usage.get("completion_tokens") or tokens(text_out)
+    price_in = NEURONS_PER_TOKEN.get(
+        (model, "in"), NEURONS_PER_TOKEN[(LARGE_MODEL, "in")]
+    )
+    price_out = NEURONS_PER_TOKEN.get(
+        (model, "out"), NEURONS_PER_TOKEN[(LARGE_MODEL, "out")]
+    )
+    spent = spent_in * price_in + spent_out * price_out
+    return spent, usage
+
+
 def ask(
     model, system, user, max_tokens=80, timeout=30.0, feature="other", *, retried=False
 ):
@@ -479,13 +525,14 @@ def ask(
     )
     answer = _answer(result)
     message = (result.get("choices") or [{}])[0].get("message") or {}
-    if (
-        not answer
-        and (message.get("reasoning_content") or message.get("reasoning"))
-        and not retried
-    ):
-        # A thinking model (Gemma 4) spent the tokens thinking: once more with room to answer
-        return ask(
+    reasoning = message.get("reasoning_content") or message.get("reasoning") or ""
+    if not answer and reasoning and not retried:
+        # Bill the first (thinking-only) attempt before retrying with more room.
+        first_spent, _first_usage = _usage_neurons(
+            model, system, user, str(reasoning), result
+        )
+        count(first_spent)
+        retry_answer, retry_usage = ask(
             model,
             system,
             user,
@@ -494,19 +541,14 @@ def ask(
             feature,
             retried=True,
         )
+        return retry_answer, {
+            **retry_usage,
+            "neurons": retry_usage.get("neurons", 0.0) + first_spent,
+        }
     if isinstance(answer, dict | list):
         answer = json.dumps(answer)
     answer = (answer or "").strip()
-    usage = result.get("usage") or {}
-    spent_in = usage.get("prompt_tokens") or tokens(system) + tokens(user)
-    spent_out = usage.get("completion_tokens") or tokens(answer)
-    price_in = NEURONS_PER_TOKEN.get(
-        (model, "in"), NEURONS_PER_TOKEN[(LARGE_MODEL, "in")]
-    )
-    price_out = NEURONS_PER_TOKEN.get(
-        (model, "out"), NEURONS_PER_TOKEN[(LARGE_MODEL, "out")]
-    )
-    spent = spent_in * price_in + spent_out * price_out
+    spent, usage = _usage_neurons(model, system, user, answer, result)
     count(spent)
     # This call's own neurons: used() also moves with the calls other jobs make meanwhile
     return answer, {**usage, "neurons": spent}

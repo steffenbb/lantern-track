@@ -22,7 +22,7 @@ class SiloBridgeEndpointTests(TestCase):
         self.connected = user_model.objects.create_user(username="a", password="x")
         self.connected.silo_api_key = helpers.encrypt("sa_key_a")
         self.connected.silo_profile_id = "p1"
-        self.connected.silo_profile_name = "Alex"
+        self.connected.silo_profile_name = "Steffen"
         self.connected.jellyfin_mark_played_enabled = True
         self.connected.save()
         self.other = user_model.objects.create_user(username="b", password="x")

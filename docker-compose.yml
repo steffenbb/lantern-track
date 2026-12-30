@@ -1,7 +1,7 @@
 services:
-  silotrack:
-    container_name: silotrack
-    image: ghcr.io/steffenbb/silotrack:latest
+  lantern-track:
+    container_name: lantern-track
+    image: ghcr.io/steffenbb/lantern-track:latest
     restart: unless-stopped
     depends_on:
       - redis
@@ -15,7 +15,7 @@ services:
       - "8000:8000"
 
   redis:
-    container_name: silotrack-redis
+    container_name: lantern-track-redis
     image: redis:8-alpine
     restart: unless-stopped
     volumes:

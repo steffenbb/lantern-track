@@ -42,7 +42,7 @@ def _get(path, **params):
 
 
 def title_url(media_type, tmdb_id, title):
-    """A TMDB title's page in SiloTrack."""
+    """A TMDB title's page in Lantern Track."""
     return reverse(
         "media_details",
         args=["tmdb", media_type, tmdb_id, slugify(title) or "-"],
@@ -50,7 +50,7 @@ def title_url(media_type, tmdb_id, title):
 
 
 def person_url(person_id, name):
-    """A person's page in SiloTrack."""
+    """A person's page in Lantern Track."""
     return reverse("person", args=[person_id, slugify(name) or "-"])
 
 
@@ -71,14 +71,26 @@ def _credit(entry, role):
     }
 
 
+def _active_tmdb_lang():
+    from django.utils import translation
+
+    lang = (translation.get_language() or "").lower()
+    if lang.startswith("en"):
+        return "en-US"
+    if lang.startswith("da"):
+        return "da-DK"
+    return settings.TMDB_LANG
+
+
 def person(person_id):
     """A person's details and credits, or None when TMDB has no such person."""
-    key = f"tmdb-person-{person_id}-{settings.TMDB_LANG}"
+    lang = _active_tmdb_lang()
+    key = f"tmdb-person-{person_id}-{lang}"
     found = cache.get(key)
     if found is not None:
         return found or None
     try:
-        answer = _get(f"/person/{person_id}", append_to_response="combined_credits")
+        answer = _get(f"/person/{person_id}", append_to_response="combined_credits", language=lang)
     except Exception as error:  # noqa: BLE001 - shown as "not found"
         logger.info("TMDB person %s: %s", person_id, error)
         cache.set(key, {}, 60 * 60)
@@ -122,6 +134,35 @@ def person(person_id):
     }
     cache.set(key, result, PERSON_SECONDS)
     return result
+
+
+def set_following(user, person_id, follow, found=None):
+    """Follow or stop following a TMDB person; returns whether the user follows them.
+
+    found: person() already looked up. Titles by people the user follows
+    become alerts (app.person_alerts) once Silo gets them.
+    """
+    from app.models import FollowedPerson
+
+    existing = FollowedPerson.objects.filter(user=user, person_id=str(person_id))
+    if not follow:
+        existing.delete()
+        return False
+    if existing.exists():
+        return True
+    found = found or person(person_id)
+    if not found:
+        return False
+    FollowedPerson.objects.get_or_create(
+        user=user,
+        person_id=str(person_id),
+        defaults={
+            "name": (found.get("name") or "")[:300],
+            "image": found.get("image") or "",
+            "department": (found.get("department") or "")[:50],
+        },
+    )
+    return True
 
 
 def title_people(media_type, tmdb_id):

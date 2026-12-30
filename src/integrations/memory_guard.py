@@ -9,7 +9,11 @@ time; a job that has to wait is sent again a few minutes later.
 """
 
 import functools
+import json
 import logging
+import os
+import socket
+import threading
 import time
 
 from celery import current_task
@@ -22,7 +26,8 @@ logger = logging.getLogger(__name__)
 BUILD_FREE_MB = 1800
 READ_FREE_MB = 1000
 BUILD_LOCK_KEY = "memory-guard-build"
-BUILD_LOCK_SECONDS = 45 * 60  # longer than any build; let go early when it ends
+BUILD_LOCK_SECONDS = 5 * 60  # short lease renewed by heartbeat; dead PIDs reclaimed immediately
+HEARTBEAT_SECONDS = 60
 QUEUE_KEY = "memory-guard-builders-waiting"  # {task name: when it first had to wait}
 QUEUE_STALE = 2 * 60 * 60  # a waiter not seen again for this long gave up
 READ_SLOTS = 2  # heavy reading jobs (rows, Opdag, catalog news) side by side
@@ -30,6 +35,224 @@ READ_KEY = "memory-guard-read-{}"
 RETRY_SECONDS = 4 * 60
 MAX_TRIES = 15  # about an hour of waiting before the run is skipped
 TRY_ARG = "_memory_try"
+
+_LUA_RECLAIM = """
+local cur = redis.call('GET', KEYS[1])
+if not cur then
+    return redis.call('SET', KEYS[1], ARGV[3], 'EX', tonumber(ARGV[4]), 'NX') and 1 or 0
+end
+local ok, data = pcall(cjson.decode, cur)
+if ok and type(data) == 'table' then
+    if tonumber(data.pid) == tonumber(ARGV[1]) and tonumber(data.ts) == tonumber(ARGV[2]) then
+        redis.call('SET', KEYS[1], ARGV[3], 'EX', tonumber(ARGV[4]))
+        return 1
+    end
+    return 0
+end
+if ARGV[5] ~= '' and cur == ARGV[5] then
+    redis.call('SET', KEYS[1], ARGV[3], 'EX', tonumber(ARGV[4]))
+    return 1
+end
+return 0
+"""
+
+_LUA_RENEW = """
+local cur = redis.call('GET', KEYS[1])
+if not cur then return 0 end
+local ok, data = pcall(cjson.decode, cur)
+if ok and type(data) == 'table' then
+    if tonumber(data.pid) == tonumber(ARGV[1]) and tonumber(data.ts) == tonumber(ARGV[2]) then
+        redis.call('SET', KEYS[1], ARGV[3], 'EX', tonumber(ARGV[4]))
+        return 1
+    end
+end
+return 0
+"""
+
+_LUA_RELEASE = """
+local cur = redis.call('GET', KEYS[1])
+if not cur then return 0 end
+local ok, data = pcall(cjson.decode, cur)
+if ok and type(data) == 'table' then
+    if tonumber(data.pid) == tonumber(ARGV[1]) and tonumber(data.ts) == tonumber(ARGV[2]) then
+        return redis.call('DEL', KEYS[1])
+    end
+end
+return 0
+"""
+
+
+def _redis_client():
+    """Return the underlying redis-py client when using django-redis, else None."""
+    client = getattr(cache, "client", None)
+    get_client = getattr(client, "get_client", None)
+    if callable(get_client):
+        try:
+            raw = get_client(write=True)
+        except TypeError:
+            raw = get_client()
+        if callable(getattr(raw, "eval", None)):
+            return raw
+    return None
+
+
+def _read_lock(key):
+    """Read a lock value and its raw Redis bytes (if available).
+
+    Returns ``(decoded_value, raw_bytes)``. Decodes raw JSON locks written by
+    this module as well as legacy/test entries stored via ``cache.set``.
+    """
+    client = _redis_client()
+    if client is not None:
+        rkey = cache.make_key(key)
+        raw = client.get(rkey)
+        if raw is None:
+            return None, None
+        try:
+            parsed = json.loads(raw)
+        except (ValueError, TypeError, UnicodeDecodeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            return parsed, raw
+        return cache.get(key), raw
+    return cache.get(key), None
+
+
+def _acquire_lock(key, token):
+    """Acquire ``key`` exclusively for ``token``."""
+    client = _redis_client()
+    if client is not None:
+        rkey = cache.make_key(key)
+        return bool(
+            client.set(rkey, json.dumps(token), nx=True, ex=BUILD_LOCK_SECONDS)
+        )
+    return cache.add(key, token, BUILD_LOCK_SECONDS)
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, ValueError, TypeError):
+        return False
+    except PermissionError:
+        return True
+    try:
+        with open(f"/proc/{int(pid)}/stat", encoding="ascii") as handle:
+            return handle.read().split(") ")[-1][:1] != "Z"
+    except OSError:
+        return True
+
+
+def _lock_token(name):
+    return {
+        "task": name,
+        "pid": os.getpid(),
+        "host": socket.gethostname(),
+        "ts": time.time(),
+    }
+
+
+def _lock_holder(value):
+    if isinstance(value, dict):
+        return value.get("task") or "unknown"
+    return value
+
+
+def _try_reclaim_stale(key, token):
+    """Reclaim a lock held by a dead process on this same host (e.g. OOM/SIGKILL)."""
+    current, raw = _read_lock(key)
+    if not isinstance(current, dict):
+        return False
+    pid = current.get("pid")
+    host = current.get("host")
+    if host != socket.gethostname() or not pid or _pid_alive(pid):
+        return False
+    logger.warning(
+        "Memory guard: reclaiming stale lock %s from dead pid %s (%s)",
+        key,
+        pid,
+        current.get("task"),
+    )
+    client = _redis_client()
+    if client is not None:
+        rkey = cache.make_key(key)
+        return bool(
+            client.eval(
+                _LUA_RECLAIM,
+                1,
+                rkey,
+                str(pid),
+                repr(current.get("ts")),
+                json.dumps(token),
+                str(BUILD_LOCK_SECONDS),
+                raw if raw is not None else b"",
+            )
+        )
+    # Non-Redis fallback (e.g. LocMemCache in tests)
+    latest = cache.get(key)
+    if (
+        not isinstance(latest, dict)
+        or latest.get("pid") != pid
+        or latest.get("ts") != current.get("ts")
+    ):
+        return False
+    cache.delete(key)
+    return cache.add(key, token, BUILD_LOCK_SECONDS)
+
+
+def _renew_lock(key, token):
+    """Extend the lease only while ``token`` still holds the lock."""
+    client = _redis_client()
+    if client is not None:
+        rkey = cache.make_key(key)
+        return bool(
+            client.eval(
+                _LUA_RENEW,
+                1,
+                rkey,
+                str(token["pid"]),
+                repr(token["ts"]),
+                json.dumps(token),
+                str(BUILD_LOCK_SECONDS),
+            )
+        )
+    current = cache.get(key)
+    if (
+        not isinstance(current, dict)
+        or current.get("pid") != token["pid"]
+        or current.get("ts") != token["ts"]
+    ):
+        return False
+    cache.set(key, token, BUILD_LOCK_SECONDS)
+    return True
+
+
+def _start_heartbeat(key, token):
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(HEARTBEAT_SECONDS):
+            if not _renew_lock(key, token):
+                return
+
+    thread = threading.Thread(target=beat, name=f"memguard-{key}", daemon=True)
+    thread.start()
+    return stop
+
+
+def _release_lock(key, token):
+    client = _redis_client()
+    if client is not None:
+        rkey = cache.make_key(key)
+        client.eval(_LUA_RELEASE, 1, rkey, str(token["pid"]), repr(token["ts"]))
+        return
+    current = cache.get(key)
+    if (
+        isinstance(current, dict)
+        and current.get("pid") == token["pid"]
+        and current.get("ts") == token["ts"]
+    ):
+        cache.delete(key)
 
 
 def available_mb():
@@ -116,8 +339,9 @@ def release_all():
 def heavy(build=False, need=None):
     """Run the task only when the server has memory for it.
 
-    build=True: one builder at a time as well (catalog file, plot neighbours,
-    co-watch map, MovieLens, evaluation). need: free MB to ask for instead.
+    build=True: one builder at a time as well (catalog file, plot vectors,
+    plot neighbours, co-watch map, MovieLens, evaluation). need: free MB to ask
+    for instead.
     """
 
     def wrap(func):
@@ -129,6 +353,7 @@ def heavy(build=False, need=None):
             if free is not None and free < want:
                 return _send_again(args, kwargs, tries, f"{free} MB free, needs {want}")
             name = getattr(current_task, "name", None) or func.__name__
+            token = _lock_token(name)
             if build:
                 key = BUILD_LOCK_KEY
                 if not _turn(name):
@@ -136,10 +361,16 @@ def heavy(build=False, need=None):
                     return _send_again(
                         args, kwargs, tries, "another builder has waited longer"
                     )
-                if not cache.add(key, name, BUILD_LOCK_SECONDS):
+                if not _acquire_lock(key, token) and not _try_reclaim_stale(
+                    key, token
+                ):
                     _wait_in_line(name)
+                    holder, _ = _read_lock(key)
                     return _send_again(
-                        args, kwargs, tries, f"{cache.get(key)} is building"
+                        args,
+                        kwargs,
+                        tries,
+                        f"{_lock_holder(holder)} is building",
                     )
                 _leave_line(name)
             else:
@@ -147,7 +378,8 @@ def heavy(build=False, need=None):
                     (
                         READ_KEY.format(slot)
                         for slot in range(READ_SLOTS)
-                        if cache.add(READ_KEY.format(slot), name, BUILD_LOCK_SECONDS)
+                        if _acquire_lock(READ_KEY.format(slot), token)
+                        or _try_reclaim_stale(READ_KEY.format(slot), token)
                     ),
                     None,
                 )
@@ -155,10 +387,12 @@ def heavy(build=False, need=None):
                     return _send_again(
                         args, kwargs, tries, f"{READ_SLOTS} heavy jobs running"
                     )
+            stop = _start_heartbeat(key, token)
             try:
                 return func(*args, **kwargs)
             finally:
-                cache.delete(key)
+                stop.set()
+                _release_lock(key, token)
 
         return guarded
 

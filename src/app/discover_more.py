@@ -8,9 +8,9 @@ import logging
 import math
 import random
 import re
-import threading
+import threading as _threading
 import time
-from collections import OrderedDict
+from collections import OrderedDict as _OrderedDict
 
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -86,6 +86,9 @@ def _card_id(card):
     return getattr(getattr(card, "title", None), "content_id", None)
 
 
+_CLAIMS_LOCAL_LOCK = _threading.Lock()
+
+
 def claim(user, section, cards):
     """The cards of one row less those another row on Opdag shows already.
 
@@ -99,15 +102,29 @@ def claim(user, section, cards):
     if not cards:
         return cards
     key = CLAIMS_KEY.format(user_id=user.id, slot=rotation_slot())
-    claims = cache.get(key) or {}
-    taken = {cid for other, ids in claims.items() if other != section for cid in ids}
-    kept = [c for c in cards if _card_id(c) not in taken]
-    if len(kept) < min(CLAIM_MIN, len(cards)):
-        kept += [c for c in cards if _card_id(c) in taken][
-            : min(CLAIM_MIN, len(cards)) - len(kept)
-        ]
-    claims[section] = [_card_id(c) for c in kept]
-    cache.set(key, claims, ROTATE_HOURS * 3600)
+    lock_key = f"{key}:lock"
+    with _CLAIMS_LOCAL_LOCK:
+        acquired = False
+        for attempt in range(20):
+            if cache.add(lock_key, "1", timeout=3):
+                acquired = True
+                break
+            time.sleep(min(0.05, 0.005 * (attempt + 1)))
+        try:
+            claims = dict(cache.get(key) or {})
+            taken = {
+                cid for other, ids in claims.items() if other != section for cid in ids
+            }
+            kept = [c for c in cards if _card_id(c) not in taken]
+            if len(kept) < min(CLAIM_MIN, len(cards)):
+                kept += [c for c in cards if _card_id(c) in taken][
+                    : min(CLAIM_MIN, len(cards)) - len(kept)
+                ]
+            claims[section] = [_card_id(c) for c in kept]
+            cache.set(key, claims, ROTATE_HOURS * 3600)
+        finally:
+            if acquired:
+                cache.delete(lock_key)
     return kept
 
 
@@ -177,8 +194,8 @@ def best_match_cards(user):
     return _cards(best_match(user, ctx), ctx)
 
 
-_TOP_IDS_LOCK = threading.Lock()
-_TOP_IDS_CACHE: OrderedDict = OrderedDict()
+_TOP_IDS_LOCK = _threading.Lock()
+_TOP_IDS_CACHE: _OrderedDict = _OrderedDict()
 _TOP_IDS_MAX = 256
 
 
@@ -371,6 +388,9 @@ MOOD_PHRASES = {
     "psykologisk": gettext_lazy("det psykologiske"),
     "bander": gettext_lazy("bander og mafia"),
     "rumvaesner": gettext_lazy("rumvæsner"),
+    "boernevenlig": gettext_lazy("børnevenlige historier"),
+    "voksen": gettext_lazy("voksenhistorier"),
+    "jul": gettext_lazy("jul"),
 }
 # A tag crossed with a genre ("mørke krimier"): (tag, genre key) -> what the row is about
 TAG_GENRES = {
@@ -436,6 +456,7 @@ TAG_THEME_TWINS = {
     "psykologisk": "psykologisk",
     "bander": "mafia",
     "rumvaesner": "rumvaesner",
+    "jul": "jul",
 }
 TAG_GENRE_SEP = "."  # mood key of a crossing: MOOD_PREFIX + tag + "." + genre
 MOOD_PREFIX = "mood-"
@@ -1201,20 +1222,60 @@ def group_tags(members):
     return dict(best)
 
 
-def _group_titles(user, ctx, group, shown, size, near, theme=None, tags=None):
+def _group_titles(
+    user, ctx, group, shown, size, near, theme=None, tags=None, *, precomputed=None
+):
     """Unseen titles about what the group is about, best match first (theme: and meeting it;
     tags: {tag: weight} the group's tags, which lift the titles that have them)."""
+    from integrations import catalog_store, plot_q8
+
     sql, params = theme or ("true", {})
-    where, params = _skip_sql(
-        f"NOT s.seen AND t.suggestable AND pl.near >= $near AND {sql}",
-        {**params, "cv": json.dumps(group["centre"]), "near": near},
-        shown,
+    centre = group["centre"]
+    store = catalog_store.get()
+    use_q8 = (
+        store is not None
+        and len(centre) != 128
+        and plot_q8.available(store)
+        and len(centre) == plot_q8.dims(store)
     )
-    # Only the plots of titles in the user's Silo are compared (not the whole catalog)
-    join = (
-        "JOIN (SELECT p.idx, array_inner_product(p.v, cen.cv) AS near FROM c.title_plot p, cen "
-        "WHERE p.idx IN (SELECT idx FROM c.visible WHERE user_id = $user_id)) pl USING (idx)"
-    )
+    register = None
+    if use_q8:
+        scored = (
+            precomputed
+            if precomputed is not None
+            else plot_q8.score_single(store, centre)
+        )
+        if scored is not None:
+            s_idxs, s_sims = scored
+            mask = s_sims >= near
+            match_idxs = s_idxs[mask]
+            match_sims = s_sims[mask]
+        else:
+            return []
+        if len(match_idxs) == 0:
+            return []
+        where, params = _skip_sql(
+            f"NOT s.seen AND t.suggestable AND pl.near >= $near AND {sql}",
+            {**params, "near": float(near)},
+            shown,
+        )
+        register = {"pq": {"idx": match_idxs, "near": match_sims}}
+        with_sql = "WITH pl AS (SELECT idx, near FROM __pq__)"
+        join = "JOIN pl USING (idx)"
+    elif len(centre) != 128 or store is None or not catalog_store.has_table_in(store, "title_plot"):
+        return []
+    else:
+        where, params = _skip_sql(
+            f"NOT s.seen AND t.suggestable AND pl.near >= $near AND {sql}",
+            {**params, "cv": json.dumps(centre), "near": near},
+            shown,
+        )
+        # Only the plots of titles in the user's Silo are compared (not the whole catalog)
+        with_sql = "WITH cen AS (SELECT from_json($cv, '[\"DOUBLE\"]')::FLOAT[128] AS cv)"
+        join = (
+            "JOIN (SELECT p.idx, array_inner_product(p.v, cen.cv) AS near FROM c.title_plot p, cen "
+            "WHERE p.idx IN (SELECT idx FROM c.visible WHERE user_id = $user_id)) pl USING (idx)"
+        )
     order = "s.exact DESC"
     if tags:
         total = sum(tags.values())
@@ -1238,8 +1299,9 @@ def _group_titles(user, ctx, group, shown, size, near, theme=None, tags=None):
             params,
             order=order,
             limit=size,
-            with_sql="WITH cen AS (SELECT from_json($cv, '[\"DOUBLE\"]')::FLOAT[128] AS cv)",
+            with_sql=with_sql,
             join=join,
+            register=register,
         ),
     )
 
@@ -1298,21 +1360,49 @@ def taste_rows(user, rows=TASTE_ROWS, size=ROW_SIZE, skip=()):
 
     [{"key", "heading", "members", "cards", ...}] like theme_rows, biggest group first.
     """
+    from integrations import catalog_store, plot_q8
+    from integrations import tags as tags_module
+
     started = time.monotonic()
     ctx = discover.context(user)
     shown = set(_top_ids(user, ctx)) | set(skip)
     scope = discover.MEDIA_SCOPE.get()
     result = []
     groups = taste_model.interests(user)
-    from integrations import tags as tags_module
+    ordered = _taste_turn(user, groups)
+    precomputed = {}
+    store = catalog_store.get()
+    if store is not None and plot_q8.available(store) and ordered:
+        q8_dim = plot_q8.dims(store)
+        q8_groups = [
+            (num, g)
+            for num, g in ordered
+            if len(g["centre"]) != 128 and len(g["centre"]) == q8_dim
+        ]
+        if q8_groups:
+            batched = plot_q8.score_many(store, [g["centre"] for _num, g in q8_groups])
+            if batched is not None:
+                b_idxs, b_sims = batched
+                for col, (num, _g) in enumerate(q8_groups):
+                    precomputed[num] = (b_idxs, b_sims[:, col])
 
-    for number, group in _taste_turn(user, groups):
+    for number, group in ordered:
         tags = group_tags(group["members"])
         pool = size * TASTE_POOL
-        found = _group_titles(user, ctx, group, shown, pool, group["near"], tags=tags)
+        pre = precomputed.get(number)
+        found = _group_titles(
+            user, ctx, group, shown, pool, group["near"], tags=tags, precomputed=pre
+        )
         if len(found) < THEME_MIN:
             found = _group_titles(
-                user, ctx, group, shown, pool, group["near"] * TASTE_LOOSER, tags=tags
+                user,
+                ctx,
+                group,
+                shown,
+                pool,
+                group["near"] * TASTE_LOOSER,
+                tags=tags,
+                precomputed=pre,
             )
         if len(found) < THEME_MIN:
             continue
@@ -1341,7 +1431,15 @@ def taste_rows(user, rows=TASTE_ROWS, size=ROW_SIZE, skip=()):
         if theme and _theme_share([t for t, _m in found], theme) < NAME_THEME_SHARE:
             # The name claims more than the row holds: the row narrowed to it, else the plain heading
             themed = _group_titles(
-                user, ctx, group, shown, size, group["near"] * TASTE_LOOSER, theme, tags
+                user,
+                ctx,
+                group,
+                shown,
+                size,
+                group["near"] * TASTE_LOOSER,
+                theme,
+                tags,
+                precomputed=pre,
             )
             if len(themed) < THEME_MIN:
                 themed = _group_titles(
@@ -1353,6 +1451,7 @@ def taste_rows(user, rows=TASTE_ROWS, size=ROW_SIZE, skip=()):
                     group["near"] * TASTE_LOOSER**2,
                     theme,
                     tags,
+                    precomputed=pre,
                 )
             if len(themed) >= THEME_MIN:
                 found = themed[:size]
@@ -1646,34 +1745,61 @@ def for_two(user, friend, limit=ROW_SIZE):
 
     Each card's badge says how well it suits the friend.
     """
+    import numpy as np
+
     from friends import services as friends
 
     if not friend.share_with_friends or not friends.are_friends(user, friend):
         return []
     ctx = discover.context(user)
     theirs = discover.context(friend)
-    _store, their_table = discover.scores(theirs)
-    if their_table is None:
+    their_rows = None
+    for _attempt in range(2):
+        store, their_table = discover.scores(theirs)
+        if store is None or their_table is None:
+            return []
+        try:
+            their_rows = store.rows(
+                f"SELECT idx, match FROM {their_table} WHERE NOT seen AND match >= $two_min",
+                {"two_min": TWO_MIN},
+            )
+            break
+        except Exception:
+            if _attempt == 1:
+                logger.warning("for_two: friend score table evicted twice for %s", friend.id, exc_info=True)
+                return []
+    if not their_rows:
         return []
+    f_idxs = np.array([int(r[0]) for r in their_rows], dtype=np.int32)
+    f_matches = np.array([int(r[1]) for r in their_rows], dtype=np.int16)
+    their_by_idx = {int(r[0]): int(r[1]) for r in their_rows}
     found = discover.scored_titles(
         user,
         ctx,
-        f"NOT s.seen AND NOT f.seen AND t.image <> '' AND s.match >= {TWO_MIN} AND f.match >= {TWO_MIN} "
+        f"NOT s.seen AND t.image <> '' AND s.match >= {TWO_MIN} AND f.match >= {TWO_MIN} "
         "AND t.mkey NOT IN (SELECT unnest(strs($their_blocked)))",
         {"their_blocked": discover._mkeys(theirs.blocked)},
         order="least(s.match, f.match) * 2 + s.match + f.match DESC",
         limit=limit,
-        join=f"JOIN {their_table} f USING (idx)",
+        with_sql="WITH f AS (SELECT idx, match FROM __ft__)",
+        join="JOIN f USING (idx)",
+        register={"ft": {"idx": f_idxs, "match": f_matches}},
     )
     if not found:
         return []
-    theirs_match = discover.matches(theirs, [t.content_id for t, _m in found])
+    cids = [t.content_id for t, _m in found]
+    idx_map = dict(
+        store.rows(
+            "SELECT content_id, idx FROM c.titles WHERE content_id IN (SELECT unnest(strs($ids)))",
+            {"ids": cids},
+        )
+    )
     name = friends.display_name(friend)
     result = _cards(found, ctx)
     for card in result:
-        their = theirs_match.get(card.title.content_id)
-        if their:
-            card.extra = f"{name} {their[0]}%"
+        t_idx = idx_map.get(card.title.content_id)
+        if t_idx is not None and int(t_idx) in their_by_idx:
+            card.extra = f"{name} {their_by_idx[int(t_idx)]}%"
     return result
 
 
@@ -1785,6 +1911,29 @@ def why(user, title, ctx=None, limit=5):
         for term, pull in rows:
             label = _term_label(term, title) if pull > 0 else ""
             if label and label not in points:
+                points.append(label)
+            if len(points) == limit:
+                break
+    if store is not None and len(points) < limit and catalog_store.has_table_in(store, "title_tags"):
+        try:
+            tag_rows = store.rows(
+                """
+                SELECT g.tag FROM c.titles t
+                JOIN c.title_tags g USING (idx)
+                WHERE t.content_id = $id AND g.keep
+                ORDER BY g.z DESC
+                LIMIT $lim
+                """,
+                {"id": title.content_id, "lim": limit},
+            )
+        except Exception:  # noqa: BLE001 - catalog from before title_tags
+            tag_rows = []
+        for (tag_key,) in tag_rows:
+            phrase = MOOD_PHRASES.get(tag_key)
+            if not phrase:
+                continue
+            label = _("passer til %(tag)s") % {"tag": phrase}
+            if label not in points and not any(str(phrase) in str(p) for p in points):
                 points.append(label)
             if len(points) == limit:
                 break

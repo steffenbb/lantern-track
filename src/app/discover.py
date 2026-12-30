@@ -8,7 +8,7 @@ a DuckDB file) and the user's own titles, so it answers in milliseconds:
 - a match score for every title in their Silo, from its quality, how well
   it fits that taste and what friends gave it;
 - filters that combine (type, genre, decade, length, language, friends);
-- SiloTrack's top lists, friends' favourites and hidden gems;
+- Silo's top lists, friends' favourites and hidden gems;
 - film collections the user is part way through.
 
 Titles marked Not interested never show, and titles the user has seen only
@@ -565,7 +565,8 @@ class Context:
     seen: set = field(default_factory=set)  # watched or watching
     planned: set = field(default_factory=set)
     scores: dict = field(default_factory=dict)  # their own ratings
-    blocked: set = field(default_factory=set)  # Not interested
+    blocked: set = field(default_factory=set)  # Not interested + Dropped
+    dropped: set = field(default_factory=set)  # Status.DROPPED titles
     friends: dict = field(default_factory=dict)  # key -> [(name, score)]
     genres: dict = field(default_factory=dict)  # genre key -> -1..1
     decades: dict = field(default_factory=dict)
@@ -685,6 +686,8 @@ def build_context(user, leave_out=frozenset()):
     ]
     index = silo_catalog.lookup_many((m, t) for m, t, *_rest in rows)
     pace = taste_model.series_pace(user)
+    explicit_scores = [float(sc) for _m, _t, _st, sc, _w in rows if sc is not None]
+    rating_center = taste_model.rating_center(explicit_scores)
     for media_type, tmdb_id, status, score, when in rows:
         key = (media_type, tmdb_id)
         if key in leave_out:
@@ -693,11 +696,14 @@ def build_context(user, leave_out=frozenset()):
             ctx.tracked.add(key)
             if status == Status.PLANNING.value:
                 ctx.planned.add(key)
-            elif status != Status.DROPPED.value:
+            elif status == Status.DROPPED.value:
+                ctx.dropped.add(key)
+                ctx.blocked.add(key)
+            else:
                 ctx.seen.add(key)
         if score is not None:
             ctx.scores[key] = float(score)
-            weight = (float(score) - 5.5) / 2
+            weight = (float(score) - rating_center) / 2
         elif status == "pick":
             weight = 1.0
         elif status == "silo":
@@ -747,7 +753,7 @@ def build_context(user, leave_out=frozenset()):
     ctx.languages = _normalize(languages)
     ctx.countries = _normalize(countries)
     ctx.directors = directors
-    ctx.blocked = set(not_interested.keys(user))
+    ctx.blocked |= set(not_interested.keys(user))
     ctx.friends = _friend_scores(user)
     try:
         if leave_out:
@@ -789,14 +795,17 @@ def context(user):
     if found is None:
         found = build_context(user)
         cache.set(key, found, CONTEXT_SECONDS)
-    # Marks made since are seen at once
-    found.blocked = set(not_interested.keys(user))
+    # Marks made since are seen at once while keeping Status.DROPPED blocked
+    found.blocked = set(getattr(found, "dropped", ()) or ()) | set(
+        not_interested.keys(user)
+    )
     return found
 
 
 def forget_context(user):
     """Rebuild the user's Context on the next visit."""
     cache.delete(stats_cache.key(user, "discover-context-5"))
+    cache.delete(f"discover-slot-watches-{user.id}")
     # Rows kept from the old context (views_discover) go too
     stats_cache.forget(user.id)
 
@@ -862,7 +871,15 @@ WITH
     SELECT r.idx, CASE WHEN t.media_type = 'tv' THEN r.raw_tv ELSE r.raw END AS raw, t.media_type = 'tv' AS is_tv
     FROM raw2 r JOIN c.titles t USING (idx)
  ),
- fit AS (SELECT idx, raw / nullif(max(abs(raw)) OVER (PARTITION BY is_tv), 0) AS fit FROM raw),
+ fit_c AS (
+    SELECT idx, is_tv, raw - avg(raw) OVER (PARTITION BY is_tv) AS c
+    FROM raw
+ ),
+ fit AS (
+    SELECT idx,
+        greatest(-1.0, least(1.0, c / nullif(max(abs(c)) OVER (PARTITION BY is_tv), 0))) AS fit
+    FROM fit_c
+ ),
  has AS (SELECT count(*) > 0 AS fit FROM raw),
  -- TMDB's "people who liked this also liked", from what the user liked
  -- (and away from what they did not); a link back counts half
@@ -896,8 +913,8 @@ WITH
  cents AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($pc, '[["DOUBLE"]]'))::FLOAT[128] AS cv)),
  negc AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($nc, '[["DOUBLE"]]'))::FLOAT[128] AS cv)),
  pr AS (
-    SELECT p.idx, list_max(list_transform(cents.cvs, x -> array_inner_product(p.v, x)))
-        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(negc.cvs, x -> array_inner_product(p.v, x))), 0.0)) AS raw
+    SELECT p.idx, list_max(list_transform(cents.cvs, lambda x: array_inner_product(p.v, x)))
+        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(negc.cvs, lambda x: array_inner_product(p.v, x))), 0.0)) AS raw
     FROM c.title_plot p, cents, negc WHERE cents.cvs IS NOT NULL
  ),
  plot AS (
@@ -910,8 +927,8 @@ WITH
  rc AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($rc, '[["DOUBLE"]]'))::FLOAT[64] AS cv)),
  rn AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($rn, '[["DOUBLE"]]'))::FLOAT[64] AS cv)),
  rr AS (
-    SELECT m.idx, list_max(list_transform(rc.cvs, x -> array_inner_product(m.v, x)))
-        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(rn.cvs, x -> array_inner_product(m.v, x))), 0.0)) AS raw
+    SELECT m.idx, list_max(list_transform(rc.cvs, lambda x: array_inner_product(m.v, x)))
+        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(rn.cvs, lambda x: array_inner_product(m.v, x))), 0.0)) AS raw
     FROM c.title_ml m, rc, rn WHERE rc.cvs IS NOT NULL
  ),
  cf AS (
@@ -924,8 +941,8 @@ WITH
  wc AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($wc, '[["DOUBLE"]]'))::FLOAT[64] AS cv)),
  wn AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($wn, '[["DOUBLE"]]'))::FLOAT[64] AS cv)),
  wr AS (
-    SELECT w.idx, list_max(list_transform(wc.cvs, x -> array_inner_product(w.v, x)))
-        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(wn.cvs, x -> array_inner_product(w.v, x))), 0.0)) AS raw
+    SELECT w.idx, list_max(list_transform(wc.cvs, lambda x: array_inner_product(w.v, x)))
+        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(wn.cvs, lambda x: array_inner_product(w.v, x))), 0.0)) AS raw
     FROM c.title_cw w, wc, wn WHERE wc.cvs IS NOT NULL
  ),
  cw AS (
@@ -955,7 +972,7 @@ WITH
         CASE WHEN dirs.v IS NOT NULL THEN greatest(-1.0, least(1.0, dirs.v / 2)) END AS pv,
         coalesce(fit.fit, 0.0) AS fit, fr.avg AS friends_avg,
         coalesce(link.link, 0.0) AS link, coalesce(near.near, 0.0) AS near, plot.plot AS plot, coalesce(cf.cf, cw.cw) AS cf, t.suggestable,
-        -- How well known: TMDB popularity, and what is watched on SiloTrack and trending on TMDB now
+        -- How well known: TMDB popularity, and what is watched on Silo and trending on TMDB now
         least(1.0, ln(1 + greatest(coalesce(t.popularity, 0), 0)) / ln(1 + $pop_top)) * 0.6
             + 0.4 * coalesce(hot.w, 0.0)
             - $pop_over * greatest(0.0, least(1.0, ln(1 + greatest(coalesce(t.popularity, 0), 0)) / ln(1 + $pop_top))
@@ -996,7 +1013,7 @@ WITH
                  + CASE WHEN s.mkey LIKE 'tv:%' THEN $a_plot_tv ELSE $a_plot END * coalesce(s.plot, s.fit)
                  + CASE WHEN s.mkey LIKE 'tv:%' THEN $a_cf_tv ELSE $a_cf END * coalesce(s.cf, s.fit)))
              ELSE s.simple END AS aff,
-        CASE WHEN coalesce(s.friends_avg, 0) <> 0 THEN (s.friends_avg - 5) / 5 ELSE 0.4 END AS friendly,
+        CASE WHEN coalesce(s.friends_avg, 0) <> 0 THEN (s.friends_avg - 5) / 5 ELSE 0.1 END AS friendly,
         CASE WHEN epoch(s.added_at) > $new_since THEN 0.03 ELSE 0 END AS fresh,
         CASE WHEN s.animated THEN $animation_penalty + CASE WHEN s.language = 'ja' THEN $anime_penalty ELSE 0 END
              ELSE 0 END AS penalty,
@@ -1012,7 +1029,7 @@ WITH
     SELECT *, greatest(1.0, least(99.0,
         ((1 - ps) * CASE WHEN has_fit
               THEN $w_quality * quality + $w_aff * (aff + 1) / 2 + $w_friends * friendly
-                   + $w_link * (0.5 + 0.5 * link) + $w_kind * kind
+                   + $w_link * (0.5 + 0.5 * link) + $w_kind * kind + $w_near * near
               ELSE 0.45 * quality + 0.4 * (aff + 1) / 2 + 0.15 * friendly END
          + ps * pop + fresh) * 100 + 8 - penalty)) AS exact
     FROM aff
@@ -1021,17 +1038,20 @@ WITH
  -- well known it is) end up on different scales: the best series sat ten or more points
  -- under the best films, so every row ordered by match filled with films. Each kind's
  -- best (its top TYPE_ALIGN_Q among what can be suggested) is lifted to the same level,
- -- then each leans by how much of that kind the user likes (kind_tv; 0.5 = no lean).
+ -- then each leans by how much of that kind the user likes (only when w_kind is 0 so
+ -- kind_tv is never double-counted).
  tops AS (
-    SELECT quantile_cont(exact, $align_q) FILTER (WHERE mkey NOT LIKE 'tv:%') AS top_movie,
-           quantile_cont(exact, $align_q) FILTER (WHERE mkey LIKE 'tv:%') AS top_tv
+    SELECT quantile_cont(exact + penalty, $align_q) FILTER (WHERE mkey NOT LIKE 'tv:%') AS top_movie,
+           quantile_cont(exact + penalty, $align_q) FILTER (WHERE mkey LIKE 'tv:%') AS top_tv
     FROM unrounded WHERE suggestable AND mkey NOT IN (SELECT mkey FROM seen)
  ),
  aligned AS (
     SELECT u.* REPLACE (greatest(1.0, least(99.0, u.exact
         + CASE WHEN u.mkey LIKE 'tv:%'
-               THEN coalesce(greatest(tops.top_movie - tops.top_tv, 0.0), 0.0) + $kind_lean * ($kind_tv - 0.5)
-               ELSE coalesce(greatest(tops.top_tv - tops.top_movie, 0.0), 0.0) - $kind_lean * ($kind_tv - 0.5) END
+               THEN coalesce(greatest(tops.top_movie - tops.top_tv, 0.0), 0.0)
+                    + CASE WHEN $w_kind > 0 THEN 0.0 ELSE $kind_lean * ($kind_tv - 0.5) END
+               ELSE coalesce(greatest(tops.top_tv - tops.top_movie, 0.0), 0.0)
+                    - CASE WHEN $w_kind > 0 THEN 0.0 ELSE $kind_lean * ($kind_tv - 0.5) END END
     )) AS exact)
     FROM unrounded u, tops
  ),
@@ -1051,11 +1071,14 @@ SELECT idx, aff::FLOAT AS aff, fit::FLOAT AS fit, friends_avg::FLOAT AS friends_
     -- Where the title stands among what the user can be suggested (0..100): the
     -- same for a heavy user whose matches all sit at 60-75 and a new one
     CASE WHEN suggestable AND NOT seen
-         THEN round(100 * percent_rank() OVER (PARTITION BY suggestable AND NOT seen ORDER BY match))
+         THEN round(100 * percent_rank() OVER (PARTITION BY suggestable AND NOT seen ORDER BY exact))
     END::SMALLINT AS pct
 FROM m
 """
 
+
+# Small calibrated boost for nightly plot-neighbour similarity (s.near in -1..1, 0 when absent)
+NEAR_WEIGHT = 0.05
 
 # Animation and anime fit many categories, but plenty of people rarely watch
 # them: unless they are a usual part of what the user likes, they lose match
@@ -1107,9 +1130,33 @@ NO_ML_SQL = "(SELECT NULL::INTEGER AS idx, NULL::FLOAT[64] AS v WHERE false)"
 NO_ALIKE_SQL = "(SELECT NULL::INTEGER AS idx, NULL::INTEGER AS other, NULL::FLOAT AS a WHERE false)"
 
 
-def _scores_sql(store):
+PLOT_SQL_BLOCK = """ cents AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($pc, '[["DOUBLE"]]'))::FLOAT[128] AS cv)),
+ negc AS (SELECT list(cv) AS cvs FROM (SELECT unnest(from_json($nc, '[["DOUBLE"]]'))::FLOAT[128] AS cv)),
+ pr AS (
+    SELECT p.idx, list_max(list_transform(cents.cvs, lambda x: array_inner_product(p.v, x)))
+        - 0.5 * greatest(0.0, coalesce(list_max(list_transform(negc.cvs, lambda x: array_inner_product(p.v, x))), 0.0)) AS raw
+    FROM c.title_plot p, cents, negc WHERE cents.cvs IS NOT NULL
+ ),
+ plot AS (
+    SELECT idx, greatest(-1.0, least(1.0,
+        (raw - avg(raw) OVER ()) / nullif(max(raw) OVER () - avg(raw) OVER (), 0))) AS plot
+    FROM pr
+ ),"""
+PLOT_Q8_SQL_BLOCK = """ plot AS (
+    SELECT idx, plot FROM __pq__
+ ),"""
+NO_PLOT_SQL_BLOCK = """ plot AS (
+    SELECT NULL::INTEGER AS idx, NULL::FLOAT AS plot WHERE false
+ ),"""
+
+
+def _scores_sql(store, use_q8=False):
     """SCORES_SQL; a catalog file made before MovieLens' vectors (or the co-watch map) has no "rated like you"."""
     sql = SCORES_SQL
+    if use_q8:
+        sql = sql.replace(PLOT_SQL_BLOCK, PLOT_Q8_SQL_BLOCK)
+    elif not catalog_store.has_table_in(store, "title_plot"):
+        sql = sql.replace(PLOT_SQL_BLOCK, NO_PLOT_SQL_BLOCK)
     if not catalog_store.has_table_in(store, "title_ml"):
         sql = sql.replace("c.title_ml", NO_ML_SQL)
     if not catalog_store.has_table_in(store, "title_cw"):
@@ -1129,9 +1176,22 @@ def scores(ctx):
 
     Worked out once per Context and kept in this process for a few users.
     """
+    from integrations import plot_q8
+
     store = catalog_store.get()
     if store is None:
         return None, None
+    table_name = ctx.table or (
+        f"scores_{int(ctx.user_id)}" if ctx.user_id is not None else "scores_anon"
+    )
+    # Fast cache-hit path BEFORE running plot_q8.score_centroids() GEMM!
+    store_lock = getattr(store, "_lock", None)
+    store_tables = getattr(store, "_tables", None)
+    if store_lock is not None and store_tables is not None:
+        with store_lock:
+            if store_tables.get(table_name) == ctx.stamp:
+                store_tables.move_to_end(table_name)
+                return store, table_name
     friends = {
         f"{m}:{t}": sum(s for _n, s in found) / len(found)
         for (m, t), found in ctx.friends.items()
@@ -1140,6 +1200,27 @@ def scores(ctx):
     directors = {
         person: weight for person, (_name, weight, _count) in ctx.directors.items()
     }
+    pos_c = ctx.plot.get("pos") or []
+    neg_c = ctx.plot.get("neg") or []
+    use_q8 = (
+        bool(pos_c)
+        and len(pos_c[0]) != 128
+        and plot_q8.available(store)
+        and len(pos_c[0]) == plot_q8.dims(store)
+    )
+    register = None
+    pc_param, nc_param = pos_c, neg_c
+    if use_q8:
+        scored = plot_q8.score_centroids(store, pos_c, neg_c)
+        if scored is not None:
+            p_idxs, p_vals = scored
+            register = {"pq": {"idx": p_idxs, "plot": p_vals}}
+            pc_param, nc_param = [], []
+        else:
+            use_q8 = False
+    elif pos_c and len(pos_c[0]) != 128:
+        # Dimension mismatch (e.g. 1024-dim ctx against legacy-only store): skip plot safely.
+        pc_param, nc_param = [], []
     params = {
         "gk": list(ctx.genres),
         "gw": list(ctx.genres.values()),
@@ -1153,8 +1234,7 @@ def scores(ctx):
         "fw": list(friends.values()),
         "sk": [cid for cid, _w in ctx.signals],
         "sw": [w for _cid, w in ctx.signals],
-        "pc": ctx.plot.get("pos") or [],
-        "nc": ctx.plot.get("neg") or [],
+        **({} if use_q8 else {"pc": pc_param, "nc": nc_param}),
         "rc": ctx.rated.get("pos") or [],
         "rn": ctx.rated.get("neg") or [],
         "wc": ctx.watched.get("pos") or [],
@@ -1186,10 +1266,15 @@ def scores(ctx):
     params["pop_level_min"] = POP_LEVEL_MIN
     params["pop_over"] = POP_OVER
     params["near_beta"] = NEAR_BETA
+    params["w_near"] = NEAR_WEIGHT
     params["align_q"] = TYPE_ALIGN_Q
     params["kind_lean"] = KIND_LEAN
     table = store.table(
-        ctx.table or f"scores_{int(ctx.user_id)}", ctx.stamp, _scores_sql(store), params
+        table_name,
+        ctx.stamp,
+        _scores_sql(store, use_q8=use_q8),
+        params,
+        register=register,
     )
     return store, table
 
@@ -1352,30 +1437,30 @@ def pop_share(watched, learned):
 
 
 def hot_keys():
-    """{mkey: 0..1} watched on SiloTrack this week, trending on TMDB today and on Trakt, best first."""
-    on_silotrack, elsewhere = hot_parts()
-    found = dict(on_silotrack)
+    """{mkey: 0..1} watched on Silo this week, trending on TMDB today and on Trakt, best first."""
+    on_server, elsewhere = hot_parts()
+    found = dict(on_server)
     for key, value in elsewhere.items():
         found[key] = max(found.get(key, 0.0), value)
     return found
 
 
 def hot_parts():
-    """({mkey: 0..1} watched on SiloTrack this week, {mkey: 0..1} trending on TMDB today and on Trakt)."""
+    """({mkey: 0..1} watched on Silo this week, {mkey: 0..1} trending on TMDB today and on Trakt)."""
     found = cache.get("discover-hot-2")
     if found is not None:
         return found
-    on_silotrack, elsewhere = {}, {}
+    on_server, elsewhere = {}, {}
     try:
         from integrations import silo_home
 
         rows = silo_home.popular(limit=40)
         for n, row in enumerate(rows):
-            on_silotrack[f"{row['media_type']}:{row['media_id']}"] = round(
+            on_server[f"{row['media_type']}:{row['media_id']}"] = round(
                 1.0 - 0.5 * n / max(1, len(rows)), 3
             )
     except Exception:
-        logger.info("Popular on SiloTrack for the scores failed", exc_info=True)
+        logger.info("Popular on Silo for the scores failed", exc_info=True)
     # TMDB trending as the rows job fetched it today (never fetched from here)
     trending = cache.get(f"tmdb-trending-day-{timezone.localdate()}") or []
     for n, (media_type, tmdb_id) in enumerate(trending):
@@ -1392,7 +1477,7 @@ def hot_parts():
         elsewhere[key] = max(
             elsewhere.get(key, 0.0), round(0.8 - 0.4 * n / max(1, len(charts)), 3)
         )
-    found = (on_silotrack, elsewhere)
+    found = (on_server, elsewhere)
     cache.set("discover-hot-2", found, HOT_SECONDS)
     return found
 
@@ -1401,12 +1486,12 @@ def hot_params(leave_out=()):
     """The scores' "hot now" as SQL parameters.
 
     leave_out: (type, tmdb id) keys the taste model's check hides. What is
-    watched on SiloTrack counts the user's own latest plays, and the hidden
+    watched on Silo counts the user's own latest plays, and the hidden
     titles are just those: for them only TMDB's and Trakt's trending count.
     """
     found = hot_keys()
     if leave_out:
-        _on_silotrack, elsewhere = hot_parts()
+        _on_server, elsewhere = hot_parts()
         for media_type, tmdb_id in leave_out:
             key = f"{media_type}:{tmdb_id}"
             if key in found:
@@ -1467,12 +1552,14 @@ def scored_titles(
     offset=0,
     with_sql="",
     join="",
+    register=None,
 ):
     """[(Title, match)] of the user's Silo titles, from the scores table (as s).
 
     where may use t (c.titles) and s; titles marked Not interested, and of
     genres the user never wants shown, are left out.
-    with_sql: a WITH clause the condition can use; join: more tables joined.
+    with_sql: a WITH clause the condition can use; join: more tables joined;
+    register: optional {alias: Arrow/NumPy data} registered only for this query.
     """
     store, table = scores(ctx)
     if store is None:
@@ -1487,35 +1574,44 @@ def scored_titles(
         if limit
         else ""
     )
-    # Sort only the title numbers, then read the full titles of the page: sorting
-    # thousands of titles with their overviews, cast and keywords is slow and
-    # can run DuckDB out of memory. ORDER BY with LIMIT keeps only the best
-    # rows while it reads (a window over every title would hold them all)
-    picked = (
-        "SELECT idx, match, row_number() OVER () AS rn FROM ("
-        f"SELECT t.idx, s.match FROM c.titles t JOIN {table} s USING (idx) {join} "
+    # Sort only the narrow (idx, match) pairs first, then fetch the full title
+    # rows by idx and reassemble in exact Python order (avoids non-deterministic
+    # row_number() OVER () without ORDER BY and never sorts wide overview/cast rows).
+    picked_sql = (
+        f"{with_sql} SELECT t.idx, s.match FROM c.titles t JOIN {table} s USING (idx) {join} "
         f"WHERE {silo_catalog.VISIBLE_SQL} AND {HIDDEN_SQL} AND ({where}){_scope_sql()} "
-        f"ORDER BY {order}, t.content_id{page})"
+        f"ORDER BY {order}, t.content_id{page}"
     )
-    sql = (
-        f"{with_sql} SELECT {catalog_store.TITLE_COLUMNS}, p.match FROM ({picked}) p "
-        "JOIN c.titles t USING (idx) ORDER BY p.rn"
+    picked = (
+        store._run(picked_sql, params, fetch=True, register=register)
+        if register
+        else store.rows(picked_sql, params)
     )
+    if not picked:
+        return []
+    by_idx = {
+        int(row[-1]): catalog_store._as_title(row[:-1])
+        for row in store.rows(
+            f"SELECT {catalog_store.TITLE_COLUMNS}, t.idx FROM c.titles t "
+            "WHERE t.idx IN (SELECT unnest(ints($p_idxs)))",
+            {"p_idxs": [int(idx) for idx, _m in picked]},
+        )
+    }
     found = [
-        (catalog_store._as_title(row[:-1]), row[-1]) for row in store.rows(sql, params)
+        (by_idx[int(idx)], m) for idx, m in picked if int(idx) in by_idx
     ]
     # A wrestling fan still gets at most WRESTLING_MAX of them in a row
     return few_wrestling(found)[: int(limit)] if capped else found
 
 
-def scored_count(user, ctx, where="true", params=None):
+def scored_count(user, ctx, where="true", params=None, join=""):
     """How many of the user's Silo titles scored_titles() would give without a limit."""
     store, table = scores(ctx)
     if store is None:
         return 0
     params = {**(params or {}), **_hidden_params(user, ctx)}
     sql = (
-        f"SELECT count(*) FROM c.titles t JOIN {table} s USING (idx) "
+        f"SELECT count(*) FROM c.titles t JOIN {table} s USING (idx) {join} "
         f"WHERE {silo_catalog.VISIBLE_SQL} AND {HIDDEN_SQL} AND ({where}){_scope_sql()}"
     )
     return store.rows(sql, params)[0][0]
@@ -1538,9 +1634,9 @@ def matches(ctx, content_ids):
 
 
 def _unscored(title):
-    # Before the catalog file has the title: its quality alone, as for a stranger
+    # Before the catalog file has the title: its quality alone, aligned with SCORES_SQL friendly=0.1
     return max(
-        1, min(99, round((0.45 * quality(title) + 0.4 * 0.5 + 0.15 * 0.4) * 100 + 8))
+        1, min(99, round((0.45 * quality(title) + 0.4 * 0.5 + 0.15 * 0.1) * 100 + 8))
     )
 
 
@@ -1670,6 +1766,8 @@ class Filters:
     extra_genres: tuple = ()  # additional ANDed genres from hybrid subgenres ("rom-com", "sci-fi horror")
     exclude_genres: tuple = ()  # negated genres ("uden gys", "no romance")
     exclude_words: tuple = ()  # negated plot/keyword words ("without violence")
+    exclude_seed_ids: tuple = ()  # negated seed content_ids ("not like Star Wars")
+    exclude_seed_titles: tuple = ()  # display titles of negated seeds
     seed_title: str = ""  # display title of a resolved seed anchor ("som Severance")
     seed_id: str = ""  # content_id of the resolved seed anchor
     year_min: int | None = None
@@ -1735,6 +1833,17 @@ class Filters:
         if found["exclude_words"]:
             self.exclude_words = tuple(found["exclude_words"])
             taken.append("exclude_words")
+        if found.get("exclude_seeds"):
+            ex_ids, ex_titles = [], []
+            for name in found["exclude_seeds"]:
+                resolved_ex = mood_search.resolve_seed(name, media_type=self.type)
+                if resolved_ex is not None:
+                    ex_ids.append(resolved_ex[0])
+                    ex_titles.append(resolved_ex[1])
+            if ex_ids:
+                self.exclude_seed_ids = tuple(ex_ids)
+                self.exclude_seed_titles = tuple(ex_titles)
+                taken.append("exclude_seeds")
         if found["year_min"] is not None:
             self.year_min = found["year_min"]
             taken.append("year_min")
@@ -1791,6 +1900,9 @@ class Filters:
             elif name == "exclude_words":
                 for w in self.exclude_words:
                     labels.append(f"{_('Uden')} {w}")
+            elif name == "exclude_seeds":
+                for t in self.exclude_seed_titles:
+                    labels.append(f"{_('Ikke som')} {t}")
             elif name == "seed_title" and self.seed_title:
                 labels.append(f"{_('Ligner')} {self.seed_title}")
             elif name in ("year_min", "year_max"):
@@ -1835,6 +1947,7 @@ class Filters:
                 self.extra_genres,
                 self.exclude_genres,
                 self.exclude_words,
+                self.exclude_seed_ids,
                 self.seed_id,
                 self.year_min,
                 self.year_max,
@@ -2041,13 +2154,34 @@ CHRISTMAS_PARAMS = {
 def christmas_where():
     """(SQL over t, params): whether a title is about Christmas.
 
-    The check reads every title's keywords and plot, seconds for the whole
-    catalog, so it is made once per catalog file and then only looked up.
+    The check reads every title's keywords and plot (including Danish title_da
+    and overview_da when available), computing lowercased keywords once per row,
+    cached once per catalog file.
     """
     store = catalog_store.get()
     if store is None:
         return CHRISTMAS_SQL, CHRISTMAS_PARAMS
-    sql = f"SELECT t.idx FROM c.titles t WHERE {CHRISTMAS_SQL}"
+    has_da = bool(getattr(store, "has_danish", False))
+    title_cols = (
+        "lower(t.title) AS tl, lower(coalesce(t.title_da, '')) AS tdl, "
+        "lower(coalesce(t.overview, '')) AS ov, lower(coalesce(t.overview_da, '')) AS ovd"
+        if has_da
+        else "lower(t.title) AS tl, '' AS tdl, lower(coalesce(t.overview, '')) AS ov, '' AS ovd"
+    )
+    sql = (
+        f"WITH kw AS (SELECT t.idx, {title_cols}, "
+        "list_transform(coalesce(t.keywords, []), lambda x: lower(x)) AS lkw FROM c.titles t) "
+        "SELECT idx FROM kw WHERE "
+        "((regexp_matches(tl, $xmas_title) AND NOT regexp_matches(tl, $xmas_not)) "
+        "OR (tdl <> '' AND regexp_matches(tdl, $xmas_title) AND NOT regexp_matches(tdl, $xmas_not)) "
+        "OR (2 * len(list_intersect(lkw, strs($xmas_strong))) "
+        "+ len(list_intersect(lkw, strs($xmas_weak))) "
+        "+ CASE WHEN list_contains(lkw, 'christmas') AND list_has_any(lkw, ['holiday', 'holiday season']) "
+        "THEN 1 ELSE 0 END "
+        "+ CASE WHEN regexp_matches(ov, 'christmas|\\bjul(en|eaften)?\\b') "
+        "OR (ovd <> '' AND regexp_matches(ovd, 'christmas|\\bjul(en|eaften)?\\b')) "
+        "THEN 2 ELSE 0 END) >= 3)"
+    )
     if store.has_table("title_tags"):
         # Plots very close to "a Christmas story" (integrations.tags) count too
         sql += " UNION SELECT idx FROM c.title_tags WHERE tag = 'jul' AND keep"
@@ -2142,12 +2276,15 @@ LIGHT_TAGS = ("hyggelig", "feelgood", "sjov")
 HEAVY_TAGS = ("moerk", "barsk", "krig", "melankolsk")
 
 
-def moment(ctx=None, now=None):
+PHASE_LIFT = 0.06
+
+
+def moment(ctx=None, now=None, *, user=None):
     """(SQL over t giving 0..MOMENT_LIFT, params, label) for the time it is now.
 
     label is a short key for what is nudged ("weeknight", "friday",
-    "weekend", "late", "christmas", "october") or "" when nothing is. The
-    nudge is small next to the taste (a few match points): the same titles,
+    "weekend", "late", "christmas", "october", "phase") or "" when nothing is.
+    The nudge is small next to the taste (a few match points): the same titles,
     in a slightly different order for the evening it is.
     """
     now = timezone.localtime(now) if now else timezone.localtime()
@@ -2188,9 +2325,47 @@ def moment(ctx=None, now=None):
             f" + CASE WHEN {light} THEN {MOMENT_LIFT * 0.4} WHEN {heavy} THEN {-MOMENT_LIFT * 0.3} ELSE 0 END",
         )
         labels.append("weeknight")
+    # Small bounded nudge for the user's current viewing phase (e.g. a franchise or genre binge)
+    phase_cap = 0.0
+    if user is not None:
+        try:
+            from app import phases
+
+            phase = phases.active_phase(user, now=now)
+        except Exception:  # noqa: BLE001 - phase detection is optional context
+            phase = None
+        if phase:
+            phase_conds = []
+            if phase.get("collection_id"):
+                phase_conds.append("t.collection_id = $phase_col")
+                params["phase_col"] = str(phase["collection_id"])
+            if phase.get("genre") and phase["genre"] in GENRES:
+                phase_conds.append("list_has_any(t.genres, strs($phase_genres))")
+                params["phase_genres"] = list(GENRES[phase["genre"]][1])
+            if phase.get("decade") and str(phase["decade"]).isdigit():
+                d_start = int(phase["decade"])
+                phase_conds.append("t.year BETWEEN $phase_y0 AND $phase_y1")
+                params["phase_y0"] = d_start
+                params["phase_y1"] = d_start + 9
+            if phase.get("lang"):
+                phase_conds.append("t.language = $phase_lang")
+                params["phase_lang"] = str(phase["lang"])
+            if phase.get("country"):
+                phase_conds.append("list_contains(t.countries, $phase_country)")
+                params["phase_country"] = str(phase["country"])
+            if phase_conds:
+                parts.append(
+                    f"CASE WHEN ({' AND '.join(phase_conds)}) THEN {PHASE_LIFT} ELSE 0 END"
+                )
+                labels.append("phase")
+                phase_cap = PHASE_LIFT
     if not parts:
         return "0", {}, ""
-    return f"least({MOMENT_LIFT * 1.5}, {' + '.join(parts)})", params, "+".join(labels)
+    return (
+        f"least({MOMENT_LIFT * 1.5 + phase_cap}, {' + '.join(parts)})",
+        params,
+        "+".join(labels),
+    )
 
 
 ORDERS = {
@@ -2211,12 +2386,20 @@ def results(user, filters):
         else None
     )
     where, params = _where(filters, plan=plan)
-    total = scored_count(user, ctx, where, params)
+    use_plan_join = plan is not None and filters.sort == "match"
+    join = plan["join"] if use_plan_join else ""
+    count_join = plan["join"] if (plan is not None and "mp.idx" in where) else ""
+    count_params = dict(params)
+    if count_join and plan.get("join_params"):
+        count_params.update(plan["join_params"])
+    total = (
+        scored_count(user, ctx, where, count_params, join=count_join)
+        if count_join
+        else scored_count(user, ctx, where, count_params)
+    )
     title_params = dict(params)
     if filters.sort == "random":
         title_params["seed"] = f"{user.id}-{timezone.localdate()}"
-    use_plan_join = plan is not None and filters.sort == "match"
-    join = plan["join"] if use_plan_join else ""
     if use_plan_join and plan.get("join_params"):
         title_params.update(plan["join_params"])
     found = scored_titles(
@@ -2397,8 +2580,8 @@ def _top_rows(period):
     return ranked[:40]
 
 
-def silotrack_top(user, period="all", limit=20):
-    """SiloTrack's best rated titles: [{...}] with average and votes."""
+def server_top(user, period="all", limit=20):
+    """Silo's best rated titles: [{...}] with average and votes."""
     from app import people
 
     key = f"discover-top-{period}-{timezone.localdate().year}"
@@ -2502,7 +2685,7 @@ GEM_MAX_VOTES_TV = 1500
 def hidden_gems(user, limit=18):
     """Well rated titles in the user's Silo that hardly anyone here watched."""
     ctx = context(user)
-    watched = [f"{m}:{t}" for (m, t), n in _silotrack_watch_counts().items() if n > 1]
+    watched = [f"{m}:{t}" for (m, t), n in _server_watch_counts().items() if n > 1]
     found = scored_titles(
         user,
         ctx,
@@ -2514,13 +2697,20 @@ def hidden_gems(user, limit=18):
         order="t.quality * 2 + (s.aff + 1) / 2 - least(t.popularity, 80) / 160 DESC",
         limit=max(60, limit * 2),
     )
-    # A new handful each day
-    random.Random(f"{user.id}-{timezone.localdate()}").shuffle(found)
-    found = found[:limit]
+    # A new handful each day, weighted toward better-ranked gems instead of uniform shuffle
+    rng = random.Random(f"{user.id}-{timezone.localdate()}")
+    pool = list(found)
+    weights = [1.0 / (1.0 + n / 6.0) for n in range(len(pool))]
+    picked = []
+    while pool and len(picked) < limit:
+        chosen = rng.choices(range(len(pool)), weights=weights, k=1)[0]
+        picked.append(pool.pop(chosen))
+        weights.pop(chosen)
+    found = picked
     return cards([t for t, _m in found], ctx, known={t.content_id: m for t, m in found})
 
 
-def _silotrack_watch_counts():
+def _server_watch_counts():
     key = "discover-watch-counts"
     found = cache.get(key)
     if found is None:
@@ -2681,16 +2871,54 @@ def more_like_this(user, media_type, tmdb_id, recommendations, limit=14):
             found.append(title)
         if len(found) == limit:
             return cards(found, ctx)
+    # MovieLens "what people watched next" (c.title_next), when available in the catalog.
+    seed_title = in_silo.get((media_type, str(tmdb_id))) or silo_catalog.find_many(
+        user, [(media_type, str(tmdb_id))]
+    ).get((media_type, str(tmdb_id)))
+    if seed_title is not None:
+        from app import taste_model
+
+        next_ids = [
+            cid
+            for cid, _lift in taste_model.watched_next(
+                seed_title.content_id, limit=limit * 2
+            )
+            if cid != seed_title.content_id
+        ]
+        if next_ids:
+            visible_next = silo_catalog.visible_among(user, next_ids)
+            next_titles = silo_catalog.get_many(
+                [cid for cid in next_ids if cid in visible_next]
+            )
+            for cid in next_ids:
+                title = next_titles.get(cid)
+                if not title or not title.image:
+                    continue
+                key = (title.media_type, str(title.tmdb_id))
+                if key in shown or key in ctx.seen or key in ctx.blocked:
+                    continue
+                shown.add(key)
+                found.append(title)
+                if len(found) == limit:
+                    return cards(found, ctx)
     # The taste model: same director, actors, keywords, series and plot words.
     # The 80 most alike in the user's Silo, then the best of those for them
+    mkey = f"{media_type}:{tmdb_id}"
+    base_params = {"mkey": mkey, "type": media_type, "shown": _mkeys(shown)}
+    with_sql = _alike_sql()
+    fallback = _alike_q8_fallback(user, mkey, media_type=media_type)
+    if fallback is not None:
+        qn_ids, qn_sims = fallback
+        base_params |= {"qn_ids": qn_ids, "qn_sims": qn_sims}
+        with_sql = ALIKE_Q8_SQL
     alike = scored_titles(
         user,
         ctx,
         "t.media_type = $type AND t.suggestable AND NOT s.seen AND t.mkey NOT IN (SELECT unnest(strs($shown)))",
-        {"mkey": f"{media_type}:{tmdb_id}", "type": media_type, "shown": _mkeys(shown)},
+        base_params,
         order="0.6 * a.alike + 0.2 * t.quality + 0.2 * (s.aff + 1) / 2 DESC",
         limit=limit - len(found),
-        with_sql=_alike_sql(),
+        with_sql=with_sql,
         join="JOIN alike a ON a.idx = t.idx",  # the 80 alike only, not a lookup per title
     )
     return cards(found, ctx) + cards(
@@ -2713,19 +2941,19 @@ term AS (
 pv AS (SELECT v FROM c.title_plot WHERE idx = (SELECT idx FROM src)),
 near AS (SELECT other AS idx, a FROM c.title_alike WHERE idx = (SELECT idx FROM src)),
 plot AS (
-    -- The nightly list (integrations.plot_neighbours) when the title is in it ...
+    -- The nightly list (integrations.plot_neighbours) when the title has visible neighbours in it ...
     SELECT idx, a FROM near WHERE idx IN (SELECT idx FROM mine)
     UNION ALL
-    -- ... else compared with every plot now (a title newer than the last night)
+    -- ... else compared with every plot now (a title newer than the last night, or no visible cached neighbour)
     SELECT p.idx, array_inner_product(p.v, pv.v) AS a FROM c.title_plot p, pv
-    WHERE NOT EXISTS (SELECT 1 FROM near)
+    WHERE NOT EXISTS (SELECT 1 FROM near WHERE idx IN (SELECT idx FROM mine))
     AND p.idx IN (SELECT idx FROM mine) AND p.idx <> (SELECT idx FROM src)
 ),
 joined AS (
     SELECT idx, max(ta) AS ta, max(pa) AS pa FROM (
         SELECT idx, a / nullif((SELECT max(a) FROM term), 0) AS ta, 0.0 AS pa FROM term
         UNION ALL
-        SELECT idx, 0.0, greatest(0.0, a) / nullif((SELECT max(a) FROM plot), 0) FROM plot
+        SELECT idx, 0.0, greatest(0.0, a) / nullif(greatest(0.0, (SELECT max(a) FROM plot)), 0) FROM plot
     ) GROUP BY idx
 ),
 alike AS (
@@ -2734,17 +2962,102 @@ alike AS (
 )
 """
 
+ALIKE_Q8_SQL = """
+WITH src AS (SELECT idx FROM c.titles WHERE mkey = $mkey LIMIT 1),
+mine AS (SELECT idx FROM c.visible WHERE user_id = $user_id),
+this AS (SELECT v.term_id, v.value FROM c.vec v WHERE v.idx = (SELECT idx FROM src)),
+term AS (
+    SELECT v.idx, sum(this.value * v.value) * any_value(tv.damp) AS a
+    FROM this JOIN c.vec v USING (term_id) JOIN c.title_vectors tv USING (idx)
+    WHERE v.m AND v.idx IN (SELECT idx FROM mine) AND v.idx <> (SELECT idx FROM src)
+    GROUP BY v.idx
+),
+plot AS (
+    SELECT unnest(ints($qn_ids)) AS idx, unnest(nums($qn_sims)) AS a
+),
+joined AS (
+    SELECT idx, max(ta) AS ta, max(pa) AS pa FROM (
+        SELECT idx, a / nullif((SELECT max(a) FROM term), 0) AS ta, 0.0 AS pa FROM term
+        UNION ALL
+        SELECT idx, 0.0, greatest(0.0, a) / nullif(greatest(0.0, (SELECT max(a) FROM plot)), 0) FROM plot
+    ) GROUP BY idx
+),
+alike AS (
+    SELECT idx, CASE WHEN (SELECT count(*) FROM plot) > 0 THEN 0.65 * coalesce(ta, 0) + 0.35 * coalesce(pa, 0) ELSE coalesce(ta, 0) END AS alike
+    FROM joined ORDER BY alike DESC, idx LIMIT 80
+)
+"""
+
 
 NEAR_SQL = "near AS (SELECT other AS idx, a FROM c.title_alike WHERE idx = (SELECT idx FROM src)),"
 NO_NEAR_SQL = "near AS (SELECT NULL::INTEGER AS idx, NULL::FLOAT AS a WHERE false),"
+NO_PV_SQL = "pv AS (SELECT v FROM c.title_plot WHERE idx = (SELECT idx FROM src)),"
+EMPTY_PV_SQL = "pv AS (SELECT NULL::FLOAT[128] AS v WHERE false),"
+EMPTY_PLOT_TABLE_SQL = "(SELECT NULL::INTEGER AS idx, NULL::FLOAT[128] AS v WHERE false)"
+
+
+def _alike_q8_fallback(user, mkey, limit=80, media_type=None):
+    """When title_alike lacks ``mkey``, compute full-dim q8 neighbours among user's Silo titles."""
+    from integrations import plot_q8
+
+    store = catalog_store.get()
+    if store is None or not plot_q8.available(store):
+        return None
+    row = store.rows(
+        "SELECT idx FROM c.titles WHERE mkey = $mkey LIMIT 1", {"mkey": mkey}
+    )
+    if not row:
+        return None
+    src_idx = int(row[0][0])
+    if catalog_store.has_table_in(store, "title_alike"):
+        has_near = store.rows(
+            "SELECT 1 FROM c.title_alike a JOIN c.visible v ON v.idx = a.other "
+            "JOIN c.titles t ON t.idx = a.other "
+            "WHERE a.idx = $idx AND v.user_id = $user_id"
+            + (" AND t.media_type = $type" if media_type in ("movie", "tv") else "")
+            + " LIMIT 1",
+            {
+                "idx": src_idx,
+                "user_id": user.id,
+                **({"type": media_type} if media_type in ("movie", "tv") else {}),
+            },
+        )
+        if has_near:
+            return None
+    if media_type in ("movie", "tv"):
+        vis = store.rows(
+            "SELECT v.idx FROM c.visible v JOIN c.titles t USING (idx) "
+            "WHERE v.user_id = $user_id AND t.media_type = $type",
+            {"user_id": user.id, "type": media_type},
+        )
+    else:
+        vis = store.rows(
+            "SELECT idx FROM c.visible WHERE user_id = $user_id", {"user_id": user.id}
+        )
+    if not vis:
+        return None
+    hits = plot_q8.nearest_by_idx(
+        store,
+        src_idx,
+        limit=limit,
+        allowed_idxs=[int(r[0]) for r in vis],
+    )
+    if not hits:
+        return None
+    return [idx for idx, _sim in hits], [round(float(sim), 4) for _idx, sim in hits]
 
 
 def _alike_sql():
-    """ALIKE_SQL; a catalog file made before the nightly list existed compares every plot live."""
+    """ALIKE_SQL; handles missing nightly title_alike or legacy PCA-128 title_plot safely."""
     store = catalog_store.get()
-    if store is not None and catalog_store.has_table_in(store, "title_alike"):
-        return ALIKE_SQL
-    return ALIKE_SQL.replace(NEAR_SQL, NO_NEAR_SQL)
+    sql = ALIKE_SQL
+    if store is None or not catalog_store.has_table_in(store, "title_alike"):
+        sql = sql.replace(NEAR_SQL, NO_NEAR_SQL)
+    if store is None or not catalog_store.has_table_in(store, "title_plot"):
+        sql = sql.replace(NO_PV_SQL, EMPTY_PV_SQL).replace(
+            "c.title_plot", EMPTY_PLOT_TABLE_SQL
+        )
+    return sql
 
 
 def made_by(user, media_type, tmdb_id, makers, limit=14):

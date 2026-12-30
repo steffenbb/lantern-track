@@ -22,6 +22,8 @@ from integrations import catalog_store
 logger = logging.getLogger(__name__)
 
 NEAREST = 1500  # closest plots in the whole catalog; of those, the user's own Silo titles are shown
+RESCORE_POOL = 3000  # coarse binary-Hamming candidate pool before exact int8 dot-product rescore
+RRF_K = 60.0  # standard Reciprocal Rank Fusion smoothing constant
 MATCH_NUDGE = 0.0015  # per match point, added to the closeness (0..1)
 WORD_ALONE = 2  # word points that bring in a title the plots did not (a word only in the plot is not enough)
 WORD_LIFT = 0.01  # per word point (a word in the title 3, keywords 2, plot 1), added to the closeness
@@ -219,6 +221,9 @@ LANG_WORDS = {
     "skandinavisk": "nordic",
     "skandinaviske": "nordic",
     "nordic": "nordic",
+    "engelsk": "en",
+    "engelske": "en",
+    "english": "en",
     "engelsksproget": "en",
     "engelsksprogede": "en",
 }
@@ -229,7 +234,6 @@ COUNTRY_WORDS = {
     "islandsk": "IS",
     "amerikansk": "US",
     "britisk": "GB",
-    "engelsk": "GB",
     "fransk": "FR",
     "tysk": "DE",
     "italiensk": "IT",
@@ -247,7 +251,7 @@ COUNTRY_WORDS = {
     "hollandsk": "NL",
     "belgisk": "BE",
 }
-_DECADE = re.compile(r"^(?:19|20)?(\d)0(?:['’]?erne|['’]?s)$")
+_DECADE = re.compile(r"^(19|20)?(\d)0(?:['’]?erne|['’]?s)$")
 EPISODE_WORDS = {"afsnit", "episoder", "episode"}
 # Words that are a genre ("dansk true crime dokumentar"): a filter, the rest is the plot
 GENRE_WORDS = {
@@ -426,8 +430,13 @@ HYBRID_GENRES = (
     ),
 )
 
+_NEG_SEED_RE = re.compile(
+    r"(?:^|[\s,])(?P<cue>ikke\s+som|ikke\s+ligesom|not\s+like|nothing\s+like|unlike)\s+"
+    r"(?P<title>[^,;]+?)(?=\s+(?:men|uden|ikke|ingen|efter|før|fra|under|mellem|over|mindst|but|without|no|not|after|before|since|from|between)\b|[,.]|$)",
+    re.IGNORECASE,
+)
 _SEED_RE = re.compile(
-    r"(?:^|[\s,])(?P<cue>ligesom|minder\s+om|similar\s+to|(?:noget|film|serier?|movies?|shows?|something)\s+(?:som|like)|\bsom|\blike)\s+"
+    r"(?:^|[\s,])(?<!not\s)(?<!ikke\s)(?P<cue>ligesom|minder\s+om|similar\s+to|(?:noget|film|serier?|movies?|shows?|something)\s+(?:som|like)|\bsom|\blike)\s+"
     r"(?P<title>[^,;]+?)(?=\s+(?:men|uden|ikke|ingen|efter|før|fra|under|mellem|over|mindst|but|without|no|not|after|before|since|from|between)\b|[,.]|$)",
     re.IGNORECASE,
 )
@@ -466,18 +475,22 @@ _NON_SEED_STARTERS = {
     "just",
 }
 _NEG_RE = re.compile(
-    r"\b(?:uden|ikke|ingen|without|no|not)\s+(?:for\s+|meget\s+|alt\s+for\s+|too\s+)?(?P<term>science\s+fiction|sci-?fi|[\wæøå-]+)",
+    r"\b(?:uden|ikke|ingen|without|no|not)\s+"
+    r"(?:(?:alt\s+for|for|så|too|so)\s+)?(?:(?:meget|mange|much|many|any|a\s+lot\s+of)\s+)?"
+    r"(?P<term>science\s+fiction|sci-?fi|[\wæøå-]+)",
     re.IGNORECASE,
 )
 _YEAR_RANGE_RE = re.compile(
-    r"\b(?:(?:mellem|between)\s+)?(19\d{2}|20\d{2})\s*(?:[-–]|og|and|til|to)\s*(19\d{2}|20\d{2})\b",
+    r"\b(?:(?:mellem|between)\s+)?(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)\s*(?:[-–]|og|and|til|to)\s*(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)\b",
     re.IGNORECASE,
 )
 _YEAR_MIN_RE = re.compile(
-    r"\b(?:efter|after|siden|since|fra|from)\s+(19\d{2}|20\d{2})\b", re.IGNORECASE
+    r"\b(?:efter|after|siden|since|fra|from)\s+(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)\b",
+    re.IGNORECASE,
 )
 _YEAR_MAX_RE = re.compile(
-    r"\b(?:før|before|indtil|until)\s+(19\d{2}|20\d{2})\b", re.IGNORECASE
+    r"\b(?:før|before|indtil|until)\s+(19\d{2}|20\d{2})(?!['’]?(?:erne|s)\b)\b",
+    re.IGNORECASE,
 )
 _MAX_MIN_RE = re.compile(
     r"\b(?:under|max|maks|højst|at\s+most)\s+(\d{1,3})\s*(?:min(?:utter|utes)?)\b",
@@ -488,7 +501,8 @@ _MAX_HOUR_RE = re.compile(
     re.IGNORECASE,
 )
 _MIN_RATING_NUM_RE = re.compile(
-    r"\b(?:mindst|over|min\.?|at\s+least|above)\s+([5-9](?:[.,]\d)?)\b", re.IGNORECASE
+    r"\b(?:mindst|over|min\.?|at\s+least|above)\s+(10(?:[.,]0)?|[5-9](?:[.,]\d)?)(?:\s*/\s*10)?\b",
+    re.IGNORECASE,
 )
 _HIGH_RATING_RE = re.compile(
     r"\b(?:højt\s+bedømt(?:e)?|godt\s+bedømt(?:e)?|bedst\s+bedømte|highly\s+rated|top\s+rated|critically\s+acclaimed)\b",
@@ -556,9 +570,9 @@ def understand(text):
     """The filters hidden in a mood search, and the words left for the plots.
 
     Extracts type, decade, year_min/year_max, length/max_minutes, lang, country,
-    genre/extra_genres, negative cues (exclude_genres, exclude_words), seed_title
-    ("som Severance" / "like Prisoners"), min_rating, and obscurity ("hidden"/"mainstream").
-    Plain rules, so it works without Cloudflare too.
+    genre/extra_genres, negative cues (exclude_genres, exclude_words, exclude_seeds),
+    seed_title ("som Severance" / "like Prisoners"), min_rating, and obscurity
+    ("hidden"/"mainstream"). Plain rules, so it works without Cloudflare too.
     """
     found = {
         "type": "",
@@ -570,6 +584,7 @@ def understand(text):
         "extra_genres": (),
         "exclude_genres": (),
         "exclude_words": (),
+        "exclude_seeds": (),
         "seed_title": "",
         "year_min": None,
         "year_max": None,
@@ -579,7 +594,21 @@ def understand(text):
     }
     work = " ".join((text or "").split())
 
-    # 1. Seed title ("som Severance", "ligesom Dark", "like Prisoners") — before typo-fixing
+    # 1a. Negative seed titles ("not like Star Wars", "ikke som Rush Hour") — before positive seeds
+    excl_seeds = []
+    while True:
+        neg_seed = _NEG_SEED_RE.search(work)
+        if not neg_seed:
+            break
+        candidate = neg_seed.group("title").strip(" \"'.,!?")
+        if candidate and len(candidate.split()) <= 6:
+            excl_seeds.append(candidate)
+            work = _strip_span(work, neg_seed)
+        else:
+            break
+    found["exclude_seeds"] = tuple(excl_seeds)
+
+    # 1b. Positive seed title ("som Severance", "ligesom Dark", "like Prisoners") — before typo-fixing
     seed_match = _SEED_RE.search(work)
     if seed_match:
         candidate = seed_match.group("title").strip(" \"'.,!?")
@@ -599,7 +628,7 @@ def understand(text):
                 work[: seed_match.start()] + f" {prefix} " + work[seed_match.end() :]
             ).strip()
 
-    # 2. Negative cues ("uden gys", "ikke animation", "without violence", "no romance")
+    # 2. Negative cues ("uden gys", "ikke animation", "without too much violence", "no romance")
     excl_genres, excl_words = [], []
     while True:
         neg = _NEG_RE.search(work)
@@ -642,7 +671,7 @@ def understand(text):
             found["max_minutes"] = round(float(mh.group(1).replace(",", ".")) * 60)
             work = _strip_span(work, mh)
 
-    # 5. Rating qualifiers ("mindst 8", "højt bedømt")
+    # 5. Rating qualifiers ("mindst 8", "mindst 10/10", "højt bedømt")
     rn = _MIN_RATING_NUM_RE.search(work)
     if rn:
         found["min_rating"] = float(rn.group(1).replace(",", "."))
@@ -692,7 +721,7 @@ def understand(text):
             ahead += 1
         after = bares[ahead] if ahead < len(words) else ""
         if (
-            bare == "fra"
+            bare in ("fra", "from")
             and n + 1 < len(words)
             and (_DECADE.match(bares[n + 1]) or bares[n + 1] in DECADE_WORDS)
         ):
@@ -702,8 +731,12 @@ def understand(text):
         if bare in TYPE_WORDS:
             types.add(TYPE_WORDS[bare])
         elif decade:
-            digit = int(decade.group(1))
-            found["decade"] = 2000 + digit * 10 if digit <= 2 else 1900 + digit * 10
+            century = decade.group(1)
+            digit = int(decade.group(2))
+            if century:
+                found["decade"] = int(century) * 100 + digit * 10
+            else:
+                found["decade"] = 2000 + digit * 10 if digit <= 2 else 1900 + digit * 10
         elif bare in DECADE_WORDS:
             found["decade"] = DECADE_WORDS[bare]
         elif bare in LENGTH_WORDS and (after in TYPE_WORDS or after in EPISODE_WORDS):
@@ -740,6 +773,7 @@ def understand(text):
             "extra_genres",
             "exclude_genres",
             "exclude_words",
+            "exclude_seeds",
             "seed_title",
             "year_min",
             "year_max",
@@ -774,7 +808,10 @@ def _shortening(store):
 
 def _vector(text):
     """The search as a shortened plot vector, or None (then the word search is used)."""
+    import hashlib
+
     import numpy as np
+    from django.core.cache import cache
 
     from integrations import workers_ai
 
@@ -784,15 +821,102 @@ def _vector(text):
     shortening = _shortening(store)
     if shortening is None:
         return None
+    mean, components = shortening
+
+    def _model_hash():
+        h = hashlib.sha1()  # noqa: S324 - cache key
+        h.update(np.ascontiguousarray(mean, dtype=np.float32).tobytes())
+        h.update(np.ascontiguousarray(components, dtype=np.float32).tobytes())
+        return h.hexdigest()[:12]
+
+    model_ver = store.memo("plot_shorten_hash", _model_hash)
+    key_hash = hashlib.sha1(" ".join(text.lower().split()).encode("utf-8")).hexdigest()[:20]  # noqa: S324 - cache key
+    cache_key = f"mood:vec:v2:{model_ver}:{key_hash}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         full = workers_ai.embed_query(text)
     except workers_ai.Unavailable as error:
         logger.info("Mood search falls back to words: %s", error)
         return None
-    mean, components = shortening
     short = (np.asarray(full, dtype=np.float32) - mean) @ components
     short /= max(float(np.linalg.norm(short)), 1e-6)
-    return [round(float(x), 6) for x in short]
+    result = [round(float(x), 6) for x in short]
+    cache.set(cache_key, result, 7 * 86400)
+    return result
+
+
+def _popcount_table():
+    from integrations import plot_q8
+
+    return plot_q8.popcount_table()
+
+
+def _plot_q8(store):
+    """Load and memoize full-dim int8 quantized bge-m3 plot vectors + packed sign bits."""
+    from integrations import plot_q8
+
+    return plot_q8.load(store)
+
+
+def _full_vector(text):
+    """Full unit-norm bge-m3 query vector (cached 7 days), or None when unavailable."""
+    import hashlib
+
+    import numpy as np
+    from django.core.cache import cache
+
+    from integrations import workers_ai
+
+    key_hash = hashlib.sha256(" ".join(text.lower().split()).encode("utf-8")).hexdigest()[:20]
+    cache_key = f"mood:vec_full:v1:{key_hash}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return np.asarray(cached, dtype=np.float32)
+    try:
+        full = np.asarray(workers_ai.embed_query(text), dtype=np.float32)
+    except workers_ai.Unavailable as error:
+        logger.info("Mood search falls back to words: %s", error)
+        return None
+    norm = float(np.linalg.norm(full))
+    if norm > 1e-6:
+        full = full / norm
+    cache.set(cache_key, [round(float(x), 6) for x in full], 7 * 86400)
+    return full
+
+
+def _nearest_q8(store, text, limit=NEAREST, rescore=RESCORE_POOL):
+    """Two-stage full-dim retrieval: binary Hamming prefilter -> exact int8 rescore.
+
+    Returns ordered list of (idx, sim) best-first, or None when title_plot_q8 is absent.
+    """
+    from integrations import plot_q8
+
+    if not plot_q8.available(store):
+        return None
+    q_vec = _full_vector(text)
+    if q_vec is None:
+        return None
+    return plot_q8.nearest_by_vector(store, q_vec, limit=limit, rescore=rescore)
+
+
+def _nearest_legacy(store, vector, limit=NEAREST):
+    """Single DuckDB inner-product scan over legacy PCA-128 c.title_plot."""
+    if not store.has_table("title_plot"):
+        return None
+    sample = store.rows("SELECT array_length(v) FROM c.title_plot LIMIT 1")
+    if not sample or not sample[0] or sample[0][0] is None:
+        return []
+    size = len(vector)
+    if int(sample[0][0]) != size:
+        return None
+    rows = store.rows(
+        f"SELECT idx, array_inner_product(v, nums($mood_v)::FLOAT[{size}]) AS sim "
+        f"FROM c.title_plot ORDER BY sim DESC LIMIT {int(limit)}",
+        {"mood_v": vector},
+    )
+    return [(int(r[0]), float(r[1])) for r in rows] if rows else []
 
 
 def _words(text):
@@ -808,25 +932,31 @@ def _words(text):
     return unique[:WORDS_KEPT]
 
 
+def _word_boundary_pattern(word):
+    """RE2-safe Unicode (DA/EN) word-boundary regex for ``word``."""
+    return rf"(?:^|[^0-9a-zæøå]){re.escape(word)}(?:$|[^0-9a-zæøå])"
+
+
 def _word_score(words, params):
-    """SQL scoring titles, keywords and plots (English and Danish) for the words."""
+    """SQL scoring titles, keywords and plots (English and Danish) using word-boundary matching."""
     scores = []
     for number, word in enumerate(words):
         key = f"mood_w{number}"
-        params[key] = word
+        params[key] = _word_boundary_pattern(word)
         weight = 2 if " " in word else 1  # "true crime" counts for more than "crime"
         scores.append(
-            f"{weight} * (CASE WHEN contains(lower(t.title), ${key}) OR contains(lower(coalesce(t.title_da, '')), ${key}) "
+            f"{weight} * (CASE WHEN regexp_matches(lower(t.title), ${key}) "
+            f"OR regexp_matches(lower(coalesce(t.title_da, '')), ${key}) "
             f"THEN 3 ELSE 0 END"
-            f" + CASE WHEN contains(lower(array_to_string(t.keywords, '|')), ${key}) THEN 2 ELSE 0 END"
-            f" + CASE WHEN contains(lower(coalesce(t.overview, '')), ${key}) "
-            f"OR contains(lower(coalesce(t.overview_da, '')), ${key}) THEN 1 ELSE 0 END)",
+            f" + CASE WHEN regexp_matches(lower(array_to_string(t.keywords, '|')), ${key}) THEN 2 ELSE 0 END"
+            f" + CASE WHEN regexp_matches(lower(coalesce(t.overview, '')), ${key}) "
+            f"OR regexp_matches(lower(coalesce(t.overview_da, '')), ${key}) THEN 1 ELSE 0 END)",
         )
     return " + ".join(scores)
 
 
 def exclude_words_where(exclude_words, params):
-    """SQL condition excluding titles matching any negated word (expanded via WORDS)."""
+    """SQL condition excluding titles matching any negated word (word-boundary, expanded via WORDS)."""
     expanded = []
     for word in exclude_words or ():
         expanded.extend(WORDS.get(word.lower(), [word.lower()]))
@@ -836,12 +966,13 @@ def exclude_words_where(exclude_words, params):
     checks = []
     for n, word in enumerate(unique):
         key = f"excl_w{n}"
-        params[key] = word
+        params[key] = _word_boundary_pattern(word)
         checks.append(
-            f"NOT (contains(lower(t.title), ${key}) OR contains(lower(coalesce(t.title_da, '')), ${key}) "
-            f"OR contains(lower(array_to_string(t.keywords, '|')), ${key}) "
-            f"OR contains(lower(coalesce(t.overview, '')), ${key}) "
-            f"OR contains(lower(coalesce(t.overview_da, '')), ${key}))",
+            f"NOT (regexp_matches(lower(t.title), ${key}) "
+            f"OR regexp_matches(lower(coalesce(t.title_da, '')), ${key}) "
+            f"OR regexp_matches(lower(array_to_string(t.keywords, '|')), ${key}) "
+            f"OR regexp_matches(lower(coalesce(t.overview, '')), ${key}) "
+            f"OR regexp_matches(lower(coalesce(t.overview_da, '')), ${key}))",
         )
     return " AND ".join(checks)
 
@@ -884,55 +1015,320 @@ def seed_similar_scores(seed_id, limit=120):
     return {cid: round(float(score), 4) for cid, score in rows if score > 0}
 
 
+TAG_SYNONYMS = {
+    "cozy": "hyggelig",
+    "cosy": "hyggelig",
+    "hygge": "hyggelig",
+    "warm": "hyggelig",
+    "feel good": "feelgood",
+    "feel-good": "feelgood",
+    "uplifting": "feelgood",
+    "opløftende": "feelgood",
+    "dark": "moerk",
+    "dyster": "moerk",
+    "bleak": "moerk",
+    "mørk": "moerk",
+    "thought-provoking": "tankevaekkende",
+    "thought provoking": "tankevaekkende",
+    "mind-bending": "tankevaekkende",
+    "tankevækkende": "tankevaekkende",
+    "true story": "sandhistorie",
+    "sand historie": "sandhistorie",
+    "biopic": "sandhistorie",
+    "biography": "sandhistorie",
+    "scary": "uhygge",
+    "creepy": "uhygge",
+    "uhyggelig": "uhygge",
+    "uhygge": "uhygge",
+    "crime": "krimi",
+    "detective": "krimi",
+    "space": "rummet",
+    "rummet": "rummet",
+    "adventure": "eventyr",
+    "animals": "dyr",
+    "music": "musik",
+    "musical": "musik",
+    "sports": "sport",
+    "romantic": "romantisk",
+    "romance": "romantisk",
+    "romantik": "romantisk",
+    "funny": "sjov",
+    "hilarious": "sjov",
+    "morsom": "sjov",
+    "suspense": "nervepirrende",
+    "thrilling": "nervepirrende",
+    "spændende": "nervepirrende",
+    "tense": "nervepirrende",
+    "moving": "roerende",
+    "touching": "roerende",
+    "rørende": "roerende",
+    "gribende": "roerende",
+    "inspiring": "inspirerende",
+    "action-packed": "actionfyldt",
+    "epic": "episk",
+    "mystery": "gaadefuld",
+    "mysterious": "gaadefuld",
+    "gådefuld": "gaadefuld",
+    "quirky": "skaev",
+    "skæv": "skaev",
+    "melancholic": "melankolsk",
+    "vemodig": "melankolsk",
+    "nostalgic": "nostalgisk",
+    "gritty": "barsk",
+    "coming of age": "opvaekst",
+    "coming-of-age": "opvaekst",
+    "opvækst": "opvaekst",
+    "family life": "familieliv",
+    "friendship": "venskab",
+    "supernatural": "overnaturligt",
+    "future": "fremtid",
+    "futuristic": "fremtid",
+    "dystopian": "fremtid",
+    "time travel": "tidsrejser",
+    "time-travel": "tidsrejser",
+    "superhero": "superhelte",
+    "superhelt": "superhelte",
+    "historical": "historisk",
+    "periode": "historisk",
+    "war": "krig",
+    "heist": "kup",
+    "røveri": "kup",
+    "spy": "spioner",
+    "espionage": "spioner",
+    "spion": "spioner",
+    "nature": "natur",
+    "wildlife": "natur",
+    "food": "mad",
+    "cooking": "mad",
+    "madlavning": "mad",
+    "travel": "rejser",
+    "legal": "jura",
+    "courtroom": "jura",
+    "medical": "hospital",
+    "family friendly": "boernevenlig",
+    "børnevenlig": "boernevenlig",
+    "kids": "boernevenlig",
+    "magic": "magi",
+    "wizard": "magi",
+    "monster": "monstre",
+    "monsters": "monstre",
+    "survival": "overlevelse",
+    "overleve": "overlevelse",
+    "disaster": "katastrofe",
+    "revenge": "haevn",
+    "hævn": "haevn",
+    "politics": "politik",
+    "political": "politik",
+    "art": "kunst",
+    "atmospheric": "atmosfaerisk",
+    "atmosfærisk": "atmosfaerisk",
+    "visually stunning": "visuel",
+    "satire": "satirisk",
+    "satirical": "satirisk",
+    "psychological": "psykologisk",
+    "gangster": "bander",
+    "mafia": "bander",
+    "alien": "rumvaesner",
+    "aliens": "rumvaesner",
+    "rumvæsen": "rumvaesner",
+    "christmas": "jul",
+    "xmas": "jul",
+    "julefilm": "jul",
+}
+
+
+def match_tag_keys(text, words=()):
+    """Return matching ``integrations.tags.TAGS`` keys for a free-text query."""
+    if not text and not words:
+        return []
+    from integrations import tags
+
+    low = (text or "").lower()
+    token_set = {w.lower() for w in words if w} | set(re.findall(r"[\wæøå-]+", low))
+    matched = []
+    for key, spec in tags.TAGS.items():
+        label = str(spec.get("label") or "").lower()
+        if key in token_set or (label and (label in token_set or (" " in label and label in low))):
+            matched.append(key)
+    for phrase, key in TAG_SYNONYMS.items():
+        if key in matched or key not in tags.TAGS:
+            continue
+        if " " in phrase:
+            if phrase in low:
+                matched.append(key)
+        elif phrase in token_set:
+            matched.append(key)
+    return matched
+
+
+def _stem_term(word):
+    """Pure-Python stemmer matching integrations.catalog_build._stem_sql()."""
+    from integrations import catalog_build
+
+    for suffix in catalog_build.STEM_SUFFIXES:
+        if len(word) >= len(suffix) + 4 and word.endswith(suffix):
+            return word[: -len(suffix)]
+    return word
+
+
+def _lexical_terms(words):
+    """Extract unique stemmed query tokens (>= 3 chars) for BM25 lookup."""
+    terms = []
+    seen = set()
+    for phrase in words or ():
+        for tok in re.findall(r"[a-z0-9æøåäöüéè]+", str(phrase).lower()):
+            if len(tok) < 3 or tok in STOP:
+                continue
+            stemmed = _stem_term(tok)
+            if len(stemmed) >= 3 and stemmed not in seen:
+                seen.add(stemmed)
+                terms.append(stemmed)
+    return terms[:16]
+
+
 def plan(text, *, seed_id="", obscurity=""):
     """{"where", "params", "order", "join", "simple"} for a mood search; where uses t, order t and s.
 
-    The closest plots and the titles that have the words (in the title, the
-    keywords or the plot) are both found, the closest first. When seed_id is set,
-    candidates similar to the seed title (via taste_model.similar) anchor the search.
-    simple: True when the word search stands in for the model.
+    Uses two-stage full-dim binary+int8 retrieval (c.title_plot_q8) when available,
+    falling back to a single scan over legacy PCA-128 c.title_plot. Signals (dense
+    vector rank, seed rank, lexical BM25 rank, exact phrase match, title_tags match,
+    personal taste match) are combined via Reciprocal Rank Fusion (RRF, k=60) using
+    true ordinal ranks.
     """
     text = clean(fix_typos(text))
-    vector = _vector(text) if text else None
     words = _words(text) if text else []
     params = {}
     score = _word_score(words, params) if words else "0"
 
+    store = catalog_store.get() if text else None
+    matched_tags = match_tag_keys(text, words) if text else []
+    tag_join = ""
+    tag_rrf = "0.0"
+    tag_where = ""
+    join_params = {}
+    if matched_tags and store is not None and catalog_store.has_table_in(store, "title_tags"):
+        params["mood_tags"] = matched_tags
+        join_params["mood_tags"] = matched_tags
+        tag_join = (
+            "LEFT JOIN (SELECT idx, row_number() OVER (ORDER BY count(*) DESC, max(z) DESC, idx) AS rk "
+            "FROM c.title_tags WHERE keep AND tag IN (SELECT unnest(strs($mood_tags))) "
+            "GROUP BY idx) tg ON tg.idx = t.idx"
+        )
+        tag_rrf = f"coalesce(0.8 / ({RRF_K} + tg.rk), 0.0)"
+        tag_where = (
+            "t.idx IN (SELECT idx FROM c.title_tags "
+            "WHERE keep AND tag IN (SELECT unnest(strs($mood_tags))))"
+        )
+
+    has_lexical = bool(
+        words
+        and store is not None
+        and catalog_store.has_table_in(store, "title_lexical")
+        and catalog_store.has_table_in(store, "lexical_idf")
+    )
+    lex_terms = _lexical_terms(words) if has_lexical else []
+    lex_join = ""
+    bm25_rrf = "0.0"
+    lex_where = ""
+    if lex_terms:
+        params["lex_terms"] = lex_terms
+        join_params["lex_terms"] = lex_terms
+        lex_join = (
+            "LEFT JOIN (SELECT tl.idx, "
+            "row_number() OVER (ORDER BY sum(tl.tf * li.idf) DESC, tl.idx) AS rk "
+            "FROM c.title_lexical tl JOIN c.lexical_idf li USING (term) "
+            "WHERE tl.term IN (SELECT unnest(strs($lex_terms))) "
+            "GROUP BY tl.idx ORDER BY rk LIMIT 600) lx ON lx.idx = t.idx"
+        )
+        bm25_rrf = f"coalesce(0.95 / ({RRF_K} + lx.rk), 0.0)"
+        lex_where = (
+            "t.idx IN (SELECT tl.idx FROM c.title_lexical tl "
+            "WHERE tl.term IN (SELECT unnest(strs($lex_terms))))"
+        )
+
+    nearest = _nearest_q8(store, text) if (text and store is not None) else None
+    vector = None
+    if nearest is None and text:
+        vector = _vector(text)
+        if vector is not None and store is not None:
+            legacy_hits = _nearest_legacy(store, vector)
+            if legacy_hits is not None:
+                nearest = legacy_hits
+
     seed_scores = seed_similar_scores(seed_id) if seed_id else {}
-    seed_sql = "0"
+    seed_rrf = "0.0"
     seed_where = ""
     seed_join = ""
-    join_params = {}
     if seed_scores:
         ordered_items = list(seed_scores.items())
-        params["seed_ids"] = [cid for cid, _sc in ordered_items]
-        top_items = ordered_items[:80]
-        join_params["seed_rank_ids"] = [cid for cid, _sc in top_items]
-        join_params["seed_rank_scores"] = [float(sc) for _cid, sc in top_items]
+        all_seed_ids = [cid for cid, _sc in ordered_items]
+        params["seed_ids"] = all_seed_ids
+        join_params["seed_rank_ids"] = all_seed_ids
+        join_params["seed_rank_rks"] = list(range(1, len(all_seed_ids) + 1))
         seed_join = (
             "LEFT JOIN (SELECT unnest(strs($seed_rank_ids)) AS content_id, "
-            "unnest(nums($seed_rank_scores)) AS sc) seed_s ON seed_s.content_id = t.content_id"
+            "unnest(ints($seed_rank_rks)) AS rk) seed_s ON seed_s.content_id = t.content_id"
         )
-        seed_sql = "coalesce(seed_s.sc, 0)"
+        seed_rrf = f"coalesce(1.2 / ({RRF_K} + seed_s.rk), 0.0)"
         seed_where = "t.content_id IN (SELECT unnest(strs($seed_ids)))"
 
     known_short = _known_and_short(text, obscurity=obscurity)
-    if vector is not None:
+    lexical_rrf = (
+        f"CASE WHEN ({score}) > 0 THEN 1.0 / ({RRF_K} + row_number() OVER (ORDER BY ({score}) DESC, t.content_id)) ELSE 0.0 END"
+        if words
+        else "0.0"
+    )
+    taste_rrf = f"0.08 / ({RRF_K} + greatest(0.0, 100.0 - s.exact))"
+
+    def _combine_where(*clauses):
+        active = [c for c in clauses if c]
+        return f"({' OR '.join(active)})" if len(active) > 1 else (active[0] if active else "false")
+
+    def _combine_join(*joins):
+        return " ".join(j for j in joins if j)
+
+    if nearest is not None:
+        mp_ids = [idx for idx, _sim in nearest]
+        mp_rks = list(range(1, len(mp_ids) + 1))
+        if mp_ids:
+            params["mp_ids"] = mp_ids
+            join_params["mp_rank_ids"] = mp_ids
+            join_params["mp_rank_rks"] = mp_rks
+            base_where = f"(t.idx IN (SELECT unnest(ints($mp_ids))) OR ({score}) >= {WORD_ALONE})"
+            vec_join = (
+                "LEFT JOIN (SELECT unnest(ints($mp_rank_ids)) AS idx, "
+                "unnest(ints($mp_rank_rks)) AS rk) mp ON mp.idx = t.idx"
+            )
+            vec_rrf = f"coalesce(1.0 / ({RRF_K} + mp.rk), 0.0)"
+        else:
+            base_where = f"({score}) >= {WORD_ALONE}"
+            vec_join = ""
+            vec_rrf = "0.0"
+        where = _combine_where(seed_where, tag_where, lex_where, base_where)
+        join_sql = _combine_join(vec_join, seed_join, tag_join, lex_join)
+        order = f"({seed_rrf} + {vec_rrf} + {tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC"
+        return {
+            "where": where,
+            "params": params,
+            "order": order,
+            "join": join_sql,
+            "join_params": join_params,
+            "simple": False,
+        }
+    if vector is not None and (store is None or store.has_table("title_plot")):
+        # Single-pass legacy fallback when caller/test supplies _vector() without pre-fetched hits.
         size = len(vector)
         params["mood_v"] = vector
-        closeness = (
-            f"coalesce(array_inner_product(mp.v, nums($mood_v)::FLOAT[{size}]), 0)"
+        join_params["mood_v"] = vector
+        base_where = f"(mp.idx IS NOT NULL OR ({score}) >= {WORD_ALONE})"
+        where = _combine_where(seed_where, tag_where, lex_where, base_where)
+        vec_join = (
+            f"LEFT JOIN (SELECT idx, row_number() OVER (ORDER BY array_inner_product(v, nums($mood_v)::FLOAT[{size}]) DESC, idx) AS rk "
+            f"FROM c.title_plot ORDER BY rk LIMIT {NEAREST}) mp ON mp.idx = t.idx"
         )
-        base_where = (
-            f"(t.idx IN (SELECT idx FROM c.title_plot ORDER BY array_inner_product(v, nums($mood_v)::FLOAT[{size}]) "
-            f"DESC LIMIT {NEAREST}) OR ({score}) >= {WORD_ALONE})"
-        )
-        where = f"({seed_where} OR {base_where})" if seed_where else base_where
-        order = (
-            f"{seed_sql} * 1.4 + {closeness} + {WORD_LIFT} * least(({score}), 12) "
-            f"+ {MATCH_NUDGE} * s.exact + {known_short} DESC"
-        )
-        join_sql = f"LEFT JOIN c.title_plot mp ON mp.idx = t.idx {seed_join}".strip()
+        join_sql = _combine_join(vec_join, seed_join, tag_join, lex_join)
+        vec_rrf = f"coalesce(1.0 / ({RRF_K} + mp.rk), 0.0)"
+        order = f"({seed_rrf} + {vec_rrf} + {tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC"
         return {
             "where": where,
             "params": params,
@@ -943,23 +1339,32 @@ def plan(text, *, seed_id="", obscurity=""):
         }
     if seed_where and not words:
         return {
-            "where": seed_where,
+            "where": _combine_where(seed_where, tag_where),
             "params": params,
-            "order": f"{seed_sql} * 100 + s.exact + {known_short} * 10 DESC",
-            "join": seed_join,
+            "order": f"({seed_rrf} + {tag_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
+            "join": _combine_join(seed_join, tag_join),
             "join_params": join_params,
             "simple": False,
         }
     if seed_where and words:
         return {
-            "where": f"({seed_where} OR ({score}) > 0)",
+            "where": _combine_where(seed_where, tag_where, lex_where, f"({score}) > 0"),
             "params": params,
-            "order": f"{seed_sql} * 40 + ({score}) * 10 + s.match / 10 + {known_short} * 10 DESC",
-            "join": seed_join,
+            "order": f"({seed_rrf} + {tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
+            "join": _combine_join(seed_join, tag_join, lex_join),
             "join_params": join_params,
-            "simple": True,
+            "simple": not bool(tag_join or lex_join),
         }
     if not words:
+        if tag_where:
+            return {
+                "where": tag_where,
+                "params": params,
+                "order": f"({tag_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
+                "join": tag_join,
+                "join_params": join_params,
+                "simple": False,
+            }
         return {
             "where": "false",
             "params": {},
@@ -969,12 +1374,12 @@ def plan(text, *, seed_id="", obscurity=""):
             "simple": True,
         }
     return {
-        "where": f"({score}) > 0",
+        "where": _combine_where(tag_where, lex_where, f"({score}) > 0"),
         "params": params,
-        "order": f"({score}) * 10 + s.match / 10 + {known_short} * 10 DESC",
-        "join": "",
-        "join_params": {},
-        "simple": True,
+        "order": f"({tag_rrf} + {bm25_rrf} + {lexical_rrf} + {taste_rrf} + 0.05 * ({known_short})) DESC",
+        "join": _combine_join(tag_join, lex_join),
+        "join_params": join_params,
+        "simple": not bool(tag_join or lex_join),
     }
 
 
@@ -1010,30 +1415,60 @@ TITLE_ALIKE = (
 TITLE_MIN_CHARS = 4
 
 
-def closest_title(query, media_type):
+def closest_title(query, media_type=None, user=None):
     """The catalog title nearest a misspelt name ("braking bad" -> "Breaking Bad"), or "".
 
     Danish titles count too; "" when the search is already a title or nothing is close.
+    When media_type is None, searches both movies and TV shows in a single query.
+    When user is provided, restricts candidates to titles visible in that user's Silo.
     """
+    import hashlib
+
+    from django.core.cache import cache
+
     query = " ".join((query or "").lower().split())
-    if len(query) < TITLE_MIN_CHARS or media_type not in ("movie", "tv"):
+    if len(query) < TITLE_MIN_CHARS:
         return ""
-    store = catalog_store.get()
+    if media_type is not None and media_type not in ("movie", "tv"):
+        return ""
+    store = catalog_store.get(user) if user is not None else catalog_store.get()
     if store is None:
         return ""
+    user_key = str(getattr(user, "id", "all"))
+    q_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()[:20]
+    cache_key = f"closest-title:v1:{getattr(store, 'name', '')}:{user_key}:{media_type or 'all'}:{q_hash}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    tol = max(3, len(query) // 3)
+    qlen = len(query)
+    params = {"q": query, "qlen": qlen, "tol": tol}
+    conditions = [
+        "(abs(length(t.title) - $qlen) <= $tol OR (t.title_da IS NOT NULL AND abs(length(t.title_da) - $qlen) <= $tol))"
+    ]
+    if media_type in ("movie", "tv"):
+        conditions.append("t.media_type = $type")
+        params["type"] = media_type
+    if user is not None:
+        from integrations import silo_catalog
+
+        conditions.append(silo_catalog.VISIBLE_SQL)
+        params["user_id"] = user.id
+    where_sql = " AND ".join(conditions)
     try:
         found = store.rows(
-            "SELECT title, title_da, jaro_winkler_similarity(lower(title), $q) AS a, "
-            "jaro_winkler_similarity(lower(coalesce(title_da, '')), $q) AS b "
-            "FROM c.titles WHERE media_type = $type ORDER BY greatest(a, b) DESC, popularity DESC LIMIT 1",
-            {"q": query, "type": media_type},
+            "SELECT t.title, t.title_da, jaro_winkler_similarity(lower(t.title), $q) AS a, "
+            "jaro_winkler_similarity(lower(coalesce(t.title_da, '')), $q) AS b "
+            f"FROM c.titles t WHERE {where_sql} ORDER BY greatest(a, b) DESC, t.popularity DESC LIMIT 1",
+            params,
         )
     except Exception:
         logger.warning("No title suggestion for %r", query, exc_info=True)
         return ""
-    if not found or max(found[0][2], found[0][3]) < TITLE_ALIKE:
-        return ""
-    title, title_da, alike, alike_da = found[0]
-    if query in (title.lower(), (title_da or "").lower()):
-        return ""
-    return title_da if title_da and alike_da > alike else title
+    result = ""
+    if found and max(found[0][2], found[0][3]) >= TITLE_ALIKE:
+        title, title_da, alike, alike_da = found[0]
+        if query not in (title.lower(), (title_da or "").lower()):
+            result = title_da if title_da and alike_da > alike else title
+    cache.set(cache_key, result, 86400)
+    return result

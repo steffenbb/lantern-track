@@ -61,7 +61,7 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported privately to the community leaders responsible for enforcement, the
 maintainers of this repository, by opening a private report at
-<https://github.com/steffenbb/silotrack/security/advisories/new> or by
+<https://github.com/steffenbb/lantern-track/security/advisories/new> or by
 contacting the maintainers through GitHub.
 All complaints will be reviewed and investigated promptly and fairly.
 

@@ -229,7 +229,18 @@ class PlotBudgetTests(SimpleTestCase):
         self.assertLess(result["embedded"], 400)
         self.assertGreaterEqual(result["chars"], 2000)
         con = duckdb.connect(str(self.dir / "p.duckdb"), read_only=True)
-        self.assertEqual(con.execute("SELECT count(*) FROM shorten").fetchone()[0], 1)
+        tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT table_name FROM information_schema.tables"
+            ).fetchall()
+        }
+        self.assertIn("plots_q8", tables)
+        self.assertNotIn("shorten", tables)
+        self.assertEqual(
+            con.execute("SELECT count(*) FROM plots_q8").fetchone()[0],
+            result["embedded"],
+        )
         con.close()
 
 
@@ -655,18 +666,25 @@ class AskTests(TestCase):
 
 class MoodPlanTests(TestCase):
     def test_words_stand_in_when_cloudflare_cannot_answer(self):
-        with mock.patch.object(mood_search, "_vector", return_value=None):
+        with (
+            mock.patch.object(mood_search.catalog_store, "get", return_value=None),
+            mock.patch.object(mood_search, "_vector", return_value=None),
+        ):
             plan = mood_search.plan("noget hyggeligt med hunde")
         self.assertTrue(plan["simple"])
-        self.assertIn("cozy", plan["params"].values())
-        self.assertIn("dog", plan["params"].values())
-        self.assertNotIn("noget", plan["params"].values())
+        joined_params = " ".join(str(v) for v in plan["params"].values())
+        self.assertIn("cozy", joined_params)
+        self.assertIn("dog", joined_params)
+        self.assertNotIn("noget", joined_params)
 
     def test_the_model_is_used_when_it_can_answer(self):
-        with mock.patch.object(mood_search, "_vector", return_value=[0.1] * 128):
+        with (
+            mock.patch.object(mood_search.catalog_store, "get", return_value=None),
+            mock.patch.object(mood_search, "_vector", return_value=[0.1] * 128),
+        ):
             plan = mood_search.plan("rumrejser")
         self.assertFalse(plan["simple"])
-        self.assertIn("array_inner_product", plan["order"])
+        self.assertIn("array_inner_product", plan["join"])
         self.assertEqual(plan["params"]["mood_v"], [0.1] * 128)
 
     def test_nothing_to_search_for(self):
@@ -1041,7 +1059,7 @@ class TagAnswerSpellingTests(TestCase):
                 2011,
                 "A driver.",
                 ["atmosfaerisk"],
-                lambda *_a, ans=answer, **_k: ans,
+                lambda *_a, answer=answer, **_k: answer,
             )
             self.assertEqual(found, {"atmosfaerisk": True}, answer)
         two = tags._ask(
@@ -1098,3 +1116,79 @@ class CountTests(SimpleTestCase):
             / workers_ai.USD_PER_NEURON,
             places=2,
         )
+
+
+class AuditV4WorkersAITests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_out_of_allowance_ignores_unrelated_4006_digits(self):
+        self.assertFalse(
+            workers_ai.out_of_allowance(
+                '{"errors":[{"code":5000,"message":"request id 940061 failed"}]}'
+            )
+        )
+        self.assertFalse(workers_ai.out_of_allowance("temporary allocation mismatch"))
+        self.assertTrue(
+            workers_ai.out_of_allowance(
+                '{"errors":[{"code":4006,"message":"you have used up your daily free allocation of 10,000 neurons"}]}'
+            )
+        )
+        self.assertTrue(
+            workers_ai.out_of_allowance(
+                '{"errors":[{"code":"4006","message":"limit"}]}'
+            )
+        )
+
+    def test_embed_query_skips_local_fallback_when_disabled(self):
+        from integrations import local_embed
+
+        with (
+            mock.patch.object(workers_ai, "ALLOW_LOCAL_EMBED_QUERY", False),
+            mock.patch.object(workers_ai, "can_ask", return_value=False),
+            mock.patch.object(local_embed, "embed") as local,
+        ):
+            with self.assertRaises(workers_ai.Unavailable):
+                workers_ai.embed_query("noget hyggeligt")
+            local.assert_not_called()
+
+    def test_ask_bills_thinking_retry_first_attempt(self):
+        replies = [
+            {
+                "choices": [{"message": {"content": "", "reasoning_content": "hmm"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 80},
+            },
+            {
+                "choices": [{"message": {"content": "ok"}}],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10},
+            },
+        ]
+        counted = []
+        with (
+            mock.patch.object(workers_ai, "_post", side_effect=replies),
+            mock.patch.object(workers_ai, "count", side_effect=counted.append),
+        ):
+            answer, usage = workers_ai.ask(
+                workers_ai.LARGE_MODEL, "sys", "usr", max_tokens=80
+            )
+        self.assertEqual(answer, "ok")
+        self.assertEqual(len(counted), 2)
+        self.assertAlmostEqual(usage["neurons"], sum(counted), places=6)
+
+    def test_pick_untagged_does_not_set_done_on_transient_outage(self):
+        store = mock.Mock()
+        store.rows.return_value = [("movie:1", "Title", 2020, "Overview", ["Drama"])]
+        with (
+            mock.patch("integrations.catalog_store.get", return_value=store),
+            mock.patch.object(tags, "available", return_value=True),
+            mock.patch.object(tags, "picks", return_value={}),
+            mock.patch.object(tags, "current_checks", return_value={}),
+            mock.patch.object(
+                tags, "_pick", side_effect=workers_ai.Unavailable("down")
+            ),
+            mock.patch.object(workers_ai, "configured", return_value=True),
+            mock.patch.object(workers_ai, "background_left", return_value=50_000),
+            mock.patch.object(workers_ai, "used", return_value=0.0),
+        ):
+            self.assertEqual(tags.pick_untagged(), 0)
+        self.assertFalse(cache.get(tags.PICK_DONE_KEY))

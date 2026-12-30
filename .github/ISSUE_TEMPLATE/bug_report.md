@@ -8,10 +8,10 @@ assignees: ''
 ---
 
 <!--
-Bugs in features SiloTrack inherits unchanged from Yamtrack, which also happen
+Bugs in features Lantern Track inherits unchanged from Yamtrack, which also happen
 in plain Yamtrack, may be reported upstream: https://github.com/FuzzyGrim/Yamtrack/issues
 Security issues: please report them privately instead:
-https://github.com/steffenbb/silotrack/security/advisories/new
+https://github.com/steffenbb/lantern-track/security/advisories/new
 -->
 
 **Describe the bug**
@@ -29,6 +29,6 @@ If applicable, add screenshots to help explain your problem.
 **Error logs**
  If you have any error logs, paste them here:
 
-**SiloTrack version** (shown under Settings → About, or the image tag you run):
+**Lantern Track version** (shown under Settings → About, or the image tag you run):
 **Database**: SQLite (default) or PostgreSQL
 **Silo server version** (if the bug involves Silo):

@@ -23,7 +23,7 @@ def account_view(request, user_id):
         elif action == "password":
             _new_password(request, user)
             return redirect(
-                reverse("admin:silotrack_account", args=[user.id]) + "#welcome"
+                reverse("admin:lantern_track_account", args=[user.id]) + "#welcome"
             )
         elif action == "digest":
             user.weekly_digest_enabled = request.POST.get("weekly_digest") == "on"
@@ -34,9 +34,9 @@ def account_view(request, user_id):
         elif action == "welcome":
             _welcome(request, user)
             return redirect(
-                reverse("admin:silotrack_account", args=[user.id]) + "#welcome"
+                reverse("admin:lantern_track_account", args=[user.id]) + "#welcome"
             )
-        return redirect("admin:silotrack_account", user.id)
+        return redirect("admin:lantern_track_account", user.id)
 
     link = SiloOnboarding.objects.filter(user=user).first()
     context = {
@@ -57,7 +57,7 @@ def account_view(request, user_id):
         "mails": MailMessage.objects.filter(user=user)[:20],
         "mail_enabled": mail.enabled(),
     }
-    return TemplateResponse(request, "admin/silotrack_account.html", context)
+    return TemplateResponse(request, "admin/lantern_track_account.html", context)
 
 
 def _send_digest(request, user):
@@ -155,4 +155,4 @@ def mails_view(request):
         "mail_enabled": mail.enabled(),
         "bad_count": sum(1 for row in rows if row.is_bad),
     }
-    return TemplateResponse(request, "admin/silotrack_mails.html", context)
+    return TemplateResponse(request, "admin/lantern_track_mails.html", context)

@@ -1,19 +1,19 @@
-"""SiloTrack's rows on the Silo start screen, and lists shown in Silo.
+"""Lantern Track's rows on the Silo start screen, and lists shown in Silo.
 
 Silo's API keys cannot touch personal collections, so this signs in with
-the login SiloTrack keeps for the user (users.silo_onboarding.
+the login Lantern Track keeps for the user (users.silo_onboarding.
 stored_password) once a day, and:
 
 - keeps personal collections filled: "Til dig" (from the taste model,
   a new mix every hour), "Fordi du så X" (from the user's
   ratings), "Dine venner anbefaler", a seasonal row (Christmas in
   December, horror in October, family films the rest of the year) and
-  "Bedst på SiloTrack";
+  "Bedst på Silo";
 - puts "Film til dig" and "Serier til dig" on the film and series
   library pages, also with a new mix every hour;
 - puts a start screen row for each on the profile's home, after the first
   two rows, unless the user removed it there (then it stays removed);
-- syncs the SiloTrack lists the user chose to show in Silo, both ways:
+- syncs the Lantern Track lists the user chose to show in Silo, both ways:
   what was added or removed on either side since the last sync is done on
   the other side too.
 
@@ -58,7 +58,7 @@ HOME_ROWS = (
     "theme:6",  # (themes, moods and genre rows like "koreanske thrillere")
     "new",  # "Nyt på Silo til dig"
     "top10",  # "Top 10 i dag": TMDB's and Trakt's trending titles that Silo has
-    "hot",  # "Hot lige nu til dig": what is hot now (SiloTrack, TMDB, Trakt) that fits the user
+    "hot",  # "Hot lige nu til dig": what is hot now (Silo, TMDB, Trakt) that fits the user
     "occasion",  # the evening's row: "Fredagsfilm", "Søndagshygge" ...
     "unfinished",  # started and left a while ago
     "actor",
@@ -637,6 +637,7 @@ def wanted(user, row, previous=(), skip=(), memo=None):
         found = _slot_item(memo["taste"], row, lambda r: r["heading"], memo)
         if found is None:
             return None
+        memo.setdefault("taste-of", {})[row] = found.get("key")
         return found["heading"], _ids(found["cards"])
     if kind == "theme":
         if "themes" not in memo:
@@ -678,7 +679,7 @@ def wanted(user, row, previous=(), skip=(), memo=None):
             for r in rows
             if (r["media_type"], str(r["media_id"])) in found
         ]
-        return _("Populært på SiloTrack denne uge"), _by_match(user, ids)
+        return _("Populært på Silo denne uge"), _by_match(user, ids)
     if kind == "people":
         from app import views_discover
 
@@ -710,8 +711,8 @@ def wanted(user, row, previous=(), skip=(), memo=None):
             discover.friends_favourites(user, limit=ROW_SIZE)
         )
     if kind == "top":
-        return _("Bedst på SiloTrack"), _silo_ids(
-            discover.silotrack_top(user, "all", limit=ROW_SIZE)
+        return _("Bedst på Silo"), _silo_ids(
+            discover.server_top(user, "all", limit=ROW_SIZE)
         )
     if kind == "season":
         return _season(user)
@@ -840,6 +841,7 @@ def _scoped(user, scope, base, key, skip, memo):
                     (
                         _("Fordi du så %(title)s") % {"title": row["seed"].title},
                         _ids(row["cards"]),
+                        row["seed"],
                     )
                     for row in discover_more.rated_rows(user, rows=SCOPED_ROWS)
                 ]
@@ -858,7 +860,9 @@ def _scoped(user, scope, base, key, skip, memo):
         if found is None:
             return None
         if len(found) > 2:
-            memo.setdefault("theme-of", {})[f"{base}:{key or 1}"] = found[2]
+            # The row's theme key, or the seed (a Title) of a "Fordi du så" row
+            which = "theme-of" if base == "theme" else "seed-of"
+            memo.setdefault(which, {})[f"{base}:{key or 1}"] = found[2]
         return found[:2]
     if base == "gems":
         name = _("Skjulte filmperler") if films else _("Skjulte serieperler")
@@ -1046,15 +1050,15 @@ def _by_match(user, ids):
 def _description(kind):
     if kind in ROTATING:
         return _(
-            "Udvalgt til dig af SiloTrack ud fra det du ser og giver stjerner. "
+            "Udvalgt til dig af Lantern Track ud fra det du ser og giver stjerner. "
             "Får et nyt udvalg hver time.",
         )
     if kind == "smart":
         return _(
-            "Levende SmartListe fra SiloTrack. Opdaterer sig selv når nye titler lander "
+            "Levende SmartListe fra Lantern Track. Opdaterer sig selv når nye titler lander "
             "eller når du ser noget.",
         )
-    return _("Lavet af SiloTrack ud fra Opdag. Skifter med Opdag hver time.")
+    return _("Lavet af Lantern Track ud fra Opdag. Skifter med Opdag hver time.")
 
 
 def _row_text(kind, name):
@@ -1402,7 +1406,8 @@ def lifetime(link):
     spin = (
         int(
             hashlib.md5(
-                f"{link.user_id}:{_link_row(link)}".encode(), usedforsecurity=False
+                f"{link.user_id}:{_link_row(link)}".encode(),
+                usedforsecurity=False,
             ).hexdigest()[:4],
             16,
         )
@@ -2138,11 +2143,14 @@ def _clear_library(remote, library_id, ours, user=None):
         "item_limit",
         "config",
     )
-    kept = [
-        {k: row[k] for k in keys if k in row}
-        for row in sorted(rows, key=lambda r: r.get("position", 0))
-        if str((row.get("config") or {}).get("user_collection_id") or "") not in ours
-    ]
+    kept = []
+    for row in sorted(rows, key=lambda r: r.get("position", 0)):
+        override = _override(row, keys)
+        if override is None:
+            continue
+        if str((override.get("config") or {}).get("user_collection_id") or "") in ours:
+            continue
+        kept.append(override)
     keep, shown = _always_shown(remote, kept, library_id)
     emptied = _hide_empty(remote, user, kept, library_id, keep) or shown
     if rows and (len(kept) != len(rows) or emptied):
@@ -2181,8 +2189,14 @@ def set_smart_list_in_silo(user, name, *, enabled):
     if not link.silo_id:
         link.delete()
         return
-    # Mark for remote deletion on the next sync (matches custom list "gone-…" convention)
-    link.key = f"gone-{key}"[:100]
+    # Mark for remote deletion on the next sync (fits SiloCollection.key max_length=40)
+    if len(key) <= 35:
+        link.key = f"gone-{key}"
+    else:
+        import hashlib
+
+        digest = hashlib.sha1(key.encode("utf-8")).hexdigest()[:8]  # noqa: S324
+        link.key = f"gone-{key[:26]}-{digest}"
     link.save(update_fields=["key"])
     if getattr(user, "silo_profile_id", ""):
         try:
@@ -2291,7 +2305,7 @@ def lists_need_sync(user, now=None):
 
 
 def sync_list(user, remote, link, existing):
-    """Two-way sync of a SiloTrack list with its Silo collection."""
+    """Two-way sync of a Lantern Track list with its Silo collection."""
     from app.models import Item
     from lists.models import CustomList, CustomListItem
 
@@ -2329,9 +2343,11 @@ def sync_list(user, remote, link, existing):
     for content_id in (before - here) & there:  # removed here
         remote.remove(link.silo_id, content_id)
     added = silo_catalog.get_many(there - here - before)
+    unindexed = set()
     for content_id in there - here - before:  # added in Silo
         title = added.get(content_id)
         if title is None:
+            unindexed.add(content_id)
             continue
         item, _created = Item.objects.get_or_create(
             source="tmdb",
@@ -2346,8 +2362,9 @@ def sync_list(user, remote, link, existing):
             custom_list=custom_list, item=local[content_id]
         ).delete()
 
+    synced_added = (there - before) - unindexed
     link.members = sorted(
-        (here | (there - before)) - ((before - there) | (before - here))
+        (here | synced_added) - ((before - there) | (before - here))
     )
     link.error = ""
     link.synced_at = timezone.now()
@@ -2500,8 +2517,65 @@ def _sync_user(user, list_links, *, want_rows, rotating_only, smart_links=()):
     return report
 
 
+def _remove_from_pages(remote, gone):
+    """Remove deleted collection rows (and any orphans) from home and library pages."""
+    keys = (
+        "id",
+        "section_id",
+        "position",
+        "hidden",
+        "removed",
+        "is_user_added",
+        "section_type",
+        "title",
+        "featured",
+        "item_limit",
+        "config",
+    )
+
+    def clean(rows):
+        kept = []
+        for row in sorted(rows, key=lambda r: r.get("position", 0)):
+            override = _override(row, keys)
+            if override is None:
+                continue
+            cid = str((override.get("config") or {}).get("user_collection_id") or "")
+            if cid in gone:
+                continue
+            kept.append(override)
+        for position, override in enumerate(kept):
+            override["position"] = position
+        return kept
+
+    try:
+        rows = remote.home_rows()
+        if rows:
+            kept = clean(rows)
+            if len(kept) != len(rows):
+                remote.save_home_rows(kept)
+    except SyncError as error:
+        logger.info("Silo home row cleanup: %s", error)
+    try:
+        libraries = remote.libraries()
+    except SyncError as error:
+        logger.info("Silo libraries cleanup: %s", error)
+        return
+    for library in libraries or ():
+        library_id = library.get("id")
+        if library_id is None:
+            continue
+        try:
+            rows = remote.library_rows(library_id)
+            if rows:
+                kept = clean(rows)
+                if len(kept) != len(rows):
+                    remote.save_library_rows(library_id, kept)
+        except SyncError as error:
+            logger.info("Silo library %s row cleanup: %s", library_id, error)
+
+
 def remove_rows(user):
-    """The user turned the rows off: delete the managed collections."""
+    """The user turned the rows off: clean page rows and delete the managed collections."""
     from integrations import silo_layout
     from users.models import SiloCollection
 
@@ -2513,9 +2587,12 @@ def remove_rows(user):
     )
     if not links:
         return
+    gone = {link.silo_id for link in links if link.silo_id}
     with signed_in(user) as session:
         if session is not None:
             remote = Remote(session, user.silo_profile_id)
+            if gone:
+                _remove_from_pages(remote, gone)
             for link in links:
                 if link.silo_id:
                     try:

@@ -71,7 +71,9 @@ def _sized(name, small, large):
 # server is shared with Silo, and the web process plus four job workers at a
 # sixth each ran the whole server out of memory (18 Dec); spill goes to disk
 MEMORY_MB = _sized("CATALOG_MEMORY_MB", 160, min(1024, server_mb() // 8))
-QUERY_SLOTS = _sized("CATALOG_QUERY_SLOTS", 2, 4)
+# Default 2 slots x 1 DuckDB thread = 2 threads on a 2 vCPU host (env-tunable).
+QUERY_SLOTS = _sized("CATALOG_QUERY_SLOTS", 2, 2)
+DUCKDB_THREADS = _sized("CATALOG_DUCKDB_THREADS", 1, 1)
 USER_TABLES = _sized(
     "CATALOG_USER_TABLES", 4, 16
 )  # users whose scores a process keeps (~19 MB each)
@@ -91,7 +93,7 @@ TITLE_COLUMNS = (
     "content_rating, epoch_ms(added_at), image, backdrop, vote_count, popularity, collection_id, "
     'collection_name, countries, directors, "cast", overview, '
     + DANISH_COLUMNS
-    + ", t.quality"
+    + ", t.quality, t.logo, t.original_title"
 )
 
 
@@ -192,10 +194,14 @@ def known(popularity, watchers, lists=0, collectors=0):
 def interleave(recommends, cowatch, *more):
     """TMDB's recommendations and Trakt's related titles (and MovieLens') taken in turn, each once, best first."""
     merged = []
+    seen = set()
     for pair in zip_longest(recommends, cowatch, *more):
         for mkey in pair:
-            if mkey and str(mkey) not in merged:
-                merged.append(str(mkey))
+            if mkey:
+                key = str(mkey)
+                if key not in seen:
+                    seen.add(key)
+                    merged.append(key)
     return merged
 
 
@@ -358,6 +364,11 @@ def _dump(folder):
             )
             values["directors"] = [_person(p) for p in values["directors"] or ()]
             values["cast"] = [_person(p) for p in values["cast"] or ()]
+            values["brands"] = [
+                [str(v or "") for v in b][:4]
+                for b in values.get("brands") or ()
+                if isinstance(b, list | tuple) and len(b) >= 2
+            ]
             for name in (
                 "genres",
                 "keywords",
@@ -444,6 +455,12 @@ def build():
         versions = _versions()
         folder = _folder()
         _clean_orphans(folder)
+        try:
+            from integrations import local_embed
+
+            local_embed.cleanup_disabled_local_models()
+        except Exception:
+            logger.debug("Local model cleanup failed", exc_info=True)
         name = f"catalog-{catalog_build.SCHEMA}-{int(time.time() * 1000)}.duckdb"
         with tempfile.TemporaryDirectory(dir=folder) as source:
             _dump(Path(source))
@@ -497,17 +514,29 @@ def _remove(path):
     return size
 
 
+def _schema_of(name):
+    parts = name.split("-")
+    if len(parts) >= 2 and parts[0] == "catalog" and parts[1].isdigit():
+        return int(parts[1])
+    return 0
+
+
 def _clean(folder, keep):
-    """Remove all but the newest two files (a process may still read the one before)."""
+    """Remove all but the newest two same-schema files (and prune older schemas)."""
+    keep_schema = _schema_of(keep)
     files = sorted(
         folder.glob("catalog-*.duckdb"), key=lambda p: p.stat().st_mtime, reverse=True
     )
+    same_schema_kept = 0
     for path in files:
-        if (
-            path.name == keep
-            or path == files[0]
-            or (len(files) > 1 and path == files[1])
-        ):
+        if path.name == keep:
+            same_schema_kept += 1
+            continue
+        if keep_schema and _schema_of(path.name) < keep_schema:
+            path.unlink(missing_ok=True)
+            continue
+        if same_schema_kept < 2:
+            same_schema_kept += 1
             continue
         path.unlink(missing_ok=True)
     for path in [*folder.glob("catalog-*.part*"), *folder.glob("catalog-*.scratch*")]:
@@ -551,7 +580,9 @@ def keep_warm():
                 store = get()
                 if store is not None and store.name != warmed:
                     store.rows(WARM_SQL)
-                    if has_table_in(store, "title_plot"):
+                    if has_table_in(store, "title_plot_q8"):
+                        store.rows("SELECT count(*) FROM c.title_plot_q8")
+                    elif has_table_in(store, "title_plot"):
                         store.rows("SELECT count(*) FROM c.title_plot")
                     warmed = store.name
             except Exception:
@@ -693,6 +724,8 @@ def _as_title(row):
         overview_en=overview or "",
         overview_da=overview_da or "",
         quality=rest[0] if rest else None,
+        logo=(rest[1] if len(rest) > 1 else "") or "",
+        original_title=(rest[2] if len(rest) > 2 else "") or "",
     )
 
 
@@ -741,7 +774,7 @@ class Store:
             ":memory:",
             config={
                 "memory_limit": f"{MEMORY_MB}MB",
-                "threads": 2,
+                "threads": DUCKDB_THREADS,
                 "temp_directory": str(self.spill),
             },
         )
@@ -764,6 +797,8 @@ class Store:
         }
         self.has_danish = "title_da" in title_cols
         self.has_quality = "quality" in title_cols
+        self.has_logo = "logo" in title_cols
+        self.has_original_title = "original_title" in title_cols
         self.broken = False  # set when DuckDB says the database must be restarted
         self._local = threading.local()
         self._lock = threading.Lock()
@@ -771,12 +806,35 @@ class Store:
         self._alone = threading.Lock()
         self._tables = OrderedDict()  # name -> stamp
         self._fixed = set()  # tables made once for this file, for everyone
-        self._building = {}  # table name -> lock held while it is made
+        self._building = {}  # key -> [lock, active waiter count]
         self._found = OrderedDict()  # (user id, mkey) -> Title or None
         self._memo = {}  # small things worked out once for this file
         self.users = {
             row[0] for row in self.rows("SELECT DISTINCT user_id FROM c.visible")
         }
+
+    def _building_lock(self, key):
+        import contextlib
+
+        @contextlib.contextmanager
+        def acquire():
+            with self._lock:
+                entry = self._building.get(key)
+                if entry is None:
+                    entry = [threading.Lock(), 0]
+                    self._building[key] = entry
+                entry[1] += 1
+                lock = entry[0]
+            try:
+                with lock:
+                    yield
+            finally:
+                with self._lock:
+                    entry[1] -= 1
+                    if entry[1] == 0 and self._building.get(key) is entry:
+                        self._building.pop(key, None)
+
+        return acquire()
 
     def __del__(self):
         """Let go of the spill folder too when a newer file replaced this one."""
@@ -798,7 +856,7 @@ class Store:
             cursor = self._local.cursor = self._db.cursor()
         return cursor
 
-    def _run(self, sql, params, fetch):
+    def _run(self, sql, params, fetch, register=None):
         """Run a query in one of the slots; out of memory, once more with the store to itself."""
         import duckdb
 
@@ -811,7 +869,7 @@ class Store:
             raise Busy
         try:
             started = time.monotonic()
-            found = self._execute(sql, params, fetch)
+            found = self._execute(sql, params, fetch, register=register)
             _log_slow(sql, started - asked, time.monotonic() - started)
             return found
         except duckdb.OutOfMemoryException:
@@ -826,27 +884,53 @@ class Store:
                 if not self._slots.acquire(timeout=SLOT_WAIT):
                     raise Busy
                 held += 1
-            return self._execute(sql, params, fetch)
+            return self._execute(sql, params, fetch, register=register)
+        except duckdb.OutOfMemoryException as error:
+            logger.warning(
+                "Catalog query ran out of memory even alone: %s",
+                " ".join(sql.split())[:200],
+            )
+            raise Busy from error
         finally:
             for _slot in range(held):
                 self._slots.release()
             self._alone.release()
 
-    def _execute(self, sql, params, fetch):
+    def _execute(self, sql, params, fetch, register=None):
         """Run it, stopped after QUERY_LIMIT seconds when that is set."""
         import duckdb
 
         cursor = self._cursor()
         timer = None
+        guard = threading.Lock()
+        finished = False
         if QUERY_LIMIT:
-            timer = threading.Timer(QUERY_LIMIT, cursor.interrupt)
+
+            def _cancel():
+                with guard:
+                    if not finished:
+                        cursor.interrupt()
+
+            timer = threading.Timer(QUERY_LIMIT, _cancel)
             timer.daemon = True
             timer.start()
         if not self.has_danish:  # a file built before the Danish texts
             sql = sql.replace(DANISH_COLUMNS, "'' AS title_da, '' AS overview_da")
         if not self.has_quality:  # a file built before quality was stored
             sql = sql.replace(", t.quality", ", NULL AS quality")
+        if not self.has_logo:  # a file built before Danish logos were stored
+            sql = sql.replace(", t.logo", ", '' AS logo")
+        if not self.has_original_title:  # a file built before original_title was stored
+            sql = sql.replace(", t.original_title", ", '' AS original_title")
+        registered = []
         try:
+            if register:
+                tid = threading.get_ident()
+                for alias, data in register.items():
+                    rel = f"_r_{alias}_{tid}"
+                    cursor.register(rel, data)
+                    registered.append(rel)
+                    sql = sql.replace(f"__{alias}__", rel)
             result = cursor.execute(sql, params)
             return result.fetchall() if fetch else None
         except duckdb.InterruptException:
@@ -859,14 +943,22 @@ class Store:
         except (duckdb.FatalException, duckdb.InternalException) as error:
             # DuckDB can no longer use this database: get() opens the file afresh
             self.broken = True
-            logger.exception(
-                "Catalog query broke the catalog: %s",
+            logger.error(  # noqa: TRY400
+                "Catalog query broke the catalog (%s): %s",
+                error,
                 " ".join(sql.split())[:600],
             )
             raise Busy from error
         finally:
+            with guard:
+                finished = True
             if timer is not None:
                 timer.cancel()
+            for rel in registered:
+                try:
+                    cursor.unregister(rel)
+                except Exception:  # noqa: BLE001
+                    pass
 
     def rows(self, sql, params=None):
         """All rows of a query, as tuples. A list param is read with strs(), nums() or ints()."""
@@ -900,7 +992,7 @@ class Store:
             while len(self._found) > 5000:
                 self._found.popitem(last=False)
 
-    def table(self, name, stamp, sql, params=None):
+    def table(self, name, stamp, sql, params=None, register=None):
         """A table in this process' memory, made by sql unless it is there for stamp.
 
         For a user's scores: kept for a few users, the least recently used
@@ -910,14 +1002,18 @@ class Store:
             if self._tables.get(name) == stamp:
                 self._tables.move_to_end(name)
                 return name
-            building = self._building.setdefault(name, threading.Lock())
         # Only requests for this same table wait while it is made
-        with building:
+        with self._building_lock(name):
             with self._lock:
                 if self._tables.get(name) == stamp:
                     self._tables.move_to_end(name)
                     return name
-            self._run(f"CREATE OR REPLACE TABLE {name} AS {sql}", params, fetch=False)
+            self._run(
+                f"CREATE OR REPLACE TABLE {name} AS {sql}",
+                params,
+                fetch=False,
+                register=register,
+            )
             with self._lock:
                 self._tables[name] = stamp
                 self._tables.move_to_end(name)
@@ -934,10 +1030,14 @@ class Store:
         with self._lock:
             if name in self._memo:
                 return self._memo[name]
-        value = make()
-        with self._lock:
-            self._memo[name] = value
-        return value
+        with self._building_lock(f"memo:{name}"):
+            with self._lock:
+                if name in self._memo:
+                    return self._memo[name]
+            value = make()
+            with self._lock:
+                self._memo[name] = value
+            return value
 
     def has_table(self, name):
         """Whether the catalog file has this table (files made before it was added do not)."""
@@ -952,6 +1052,21 @@ class Store:
         )
         return name in tables
 
+    def has_column(self, table, column):
+        """Whether the catalog file's table has this column (older files may not)."""
+        found = self.memo(
+            f"columns:{table}",
+            lambda: {
+                r[0]
+                for r in self.rows(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_catalog = 'c' AND table_name = $table",
+                    {"table": table},
+                )
+            },
+        )
+        return column in found
+
     def fixed(self, name, sql, params=None):
         """A table made once for this catalog file and kept while it is open.
 
@@ -961,12 +1076,14 @@ class Store:
         with self._lock:
             if name in self._fixed:
                 return name
-            building = self._building.setdefault(name, threading.Lock())
-        with building:
-            if name not in self._fixed:
-                self._run(
-                    f"CREATE OR REPLACE TABLE {name} AS {sql}", params, fetch=False
-                )
+        with self._building_lock(name):
+            with self._lock:
+                if name in self._fixed:
+                    return name
+            self._run(
+                f"CREATE OR REPLACE TABLE {name} AS {sql}", params, fetch=False
+            )
+            with self._lock:
                 self._fixed.add(name)
         return name
 

@@ -56,6 +56,9 @@ CAST_KEPT = 8
 ENRICH_BATCH = 500
 ENRICHED_FIELDS = (
     "original_language",
+    "original_title",
+    "logo",
+    "art_at",
     "title_da",
     "overview_da",
     "translated_at",
@@ -73,6 +76,8 @@ ENRICHED_FIELDS = (
     "links_at",
     "keywords",
     "keywords_at",
+    "brands",
+    "brands_at",
 )
 # What a Silo card may come without (its catalog list has at times left out the
 # keywords): an empty value there never replaces one already known
@@ -95,6 +100,10 @@ TITLE_FIELDS = (
     "content_rating",
     "overview",
     "added_at",
+    "imdb_rating",
+    "tmdb_rating",
+    "rt_critics",
+    "rt_audience",
 )
 
 
@@ -133,6 +142,9 @@ class Title:
     quality: float | None = (
         None  # the catalog's TMDB and Trakt ratings together (catalog_build)
     )
+    # TMDB's Danish logo of a Danish title (SiloTitle.logo); "" for the others
+    logo: str = ""
+    original_title: str = ""
 
     def __setstate__(self, state):
         """Read a title saved before newer fields existed (cached rows): those stay empty."""
@@ -158,7 +170,7 @@ class Title:
 
     @property
     def url(self):
-        """The title's page in SiloTrack."""
+        """The title's page in Lantern Track."""
         return reverse(
             "media_details",
             args=["tmdb", self.media_type, self.tmdb_id, slugify(self.title_en) or "-"],
@@ -217,7 +229,29 @@ def _card_fields(card):
         "content_rating": (card.get("content_rating") or "")[:20],
         "overview": card.get("overview") or "",
         "added_at": added,
+        "imdb_rating": _out_of_ten(card.get("rating_imdb")),
+        "tmdb_rating": _out_of_ten(card.get("rating_tmdb")),
+        "rt_critics": _percent(card.get("rating_rt_critic")),
+        "rt_audience": _percent(card.get("rating_rt_audience")),
     }
+
+
+def _out_of_ten(value):
+    """Silo's 0-10 rating, one decimal, or None for none (0, missing, nonsense)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(number, 1) if 0 < number <= 10 else None
+
+
+def _percent(value):
+    """Silo's Rotten Tomatoes percent, or None."""
+    try:
+        number = round(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if 0 <= number <= 100 and value is not None else None
 
 
 def _store(cards):
@@ -434,6 +468,8 @@ def _first_read(client, user, visible):
             params["cursor"] = cursor
         try:
             page = client.get("/catalog", **params)
+        except silo.SiloRateLimited:
+            raise
         except silo.SiloError:
             if not cursor:
                 raise
@@ -507,6 +543,7 @@ class _Pace:
 
 
 _pace = _Pace(ENRICH_PER_SECOND)
+_session_lock = threading.Lock()
 _tmdb_session = None
 
 
@@ -517,17 +554,24 @@ def _tmdb_get(url, params):
     """
     global _tmdb_session  # noqa: PLW0603
     if _tmdb_session is None:
-        _tmdb_session = requests.Session()
-        _tmdb_session.mount(
-            "https://", HTTPAdapter(max_retries=2, pool_maxsize=ENRICH_THREADS * 2)
-        )
+        with _session_lock:
+            if _tmdb_session is None:
+                sess = requests.Session()
+                sess.mount(
+                    "https://", HTTPAdapter(max_retries=2, pool_maxsize=ENRICH_THREADS * 2)
+                )
+                _tmdb_session = sess
     for _attempt in range(2):
         _pace.wait()
         response = _tmdb_session.get(
             url, params=params, timeout=settings.REQUEST_TIMEOUT
         )
         if response.status_code == 429:
-            time.sleep(int(response.headers.get("Retry-After", 5)) + 1)
+            try:
+                wait_s = float(response.headers.get("Retry-After", 5))
+            except (TypeError, ValueError):
+                wait_s = 5.0
+            time.sleep(min(max(wait_s, 1.0), 30.0) + 1.0)
             continue
         if response.status_code == 404:
             return None
@@ -551,7 +595,9 @@ def _tmdb_details(media_type, tmdb_id):
             f"{tmdb.base_url}/{kind}/{tmdb_id}",
             {
                 **tmdb.base_params,
-                "append_to_response": "credits,recommendations,translations,keywords",
+                "append_to_response": "credits,recommendations,translations,keywords,images",
+                # Danish posters and logos, and those without text; the rest are not wanted
+                "include_image_language": "da,null",
             },
         )
     except Exception as error:  # noqa: BLE001 - one title must not stop the rest
@@ -616,7 +662,55 @@ def _tmdb_details(media_type, tmdb_id):
     }
     if keywords:  # TMDB's when it has some; else what Silo's card said stays
         found["keywords"] = keywords[:30]
+    found["brands"] = _brands(response, kind)
+    found["original_title"] = (
+        (response.get("original_title") if kind == "movie" else response.get("original_name")) or ""
+    )[:500]
+    # A Danish title in its own language: TMDB's Danish poster and logo when it has them
+    found["logo"] = ""
+    if response.get("original_language") == "da":
+        images = response.get("images") or {}
+        poster = _best_image(images.get("posters"), "da")
+        if poster:
+            found["image"] = tmdb.get_image_url(poster)
+        logo = _best_image(images.get("logos"), "da")
+        if logo:
+            found["logo"] = f"https://image.tmdb.org/t/p/w500{logo}"
     return found
+
+
+def _best_image(images, language):
+    """The file path of TMDB's best-voted image in [language] ("da"), or None."""
+    wanted = [i for i in images or [] if i.get("iso_639_1") == language and i.get("file_path")]
+    if not wanted:
+        return None
+    best = max(wanted, key=lambda i: (float(i.get("vote_average") or 0), int(i.get("vote_count") or 0), int(i.get("width") or 0)))
+    return best["file_path"]
+
+
+BRANDS_KEPT = 6
+
+
+def _brands(response, kind):
+    """TMDB's production companies (films) or networks (series), as SiloTitle.brands keeps them."""
+    if kind == "movie":
+        prefix, entries = "company", response.get("production_companies") or []
+    else:
+        prefix, entries = "network", response.get("networks") or []
+    found = []
+    for entry in entries:
+        if not entry.get("id") or not entry.get("name"):
+            continue
+        logo = entry.get("logo_path") or ""
+        found.append(
+            [
+                f"{prefix}-{entry['id']}",
+                str(entry["name"])[:200],
+                f"https://image.tmdb.org/t/p/w300{logo}" if logo else "",
+                str(entry.get("origin_country") or "")[:4],
+            ]
+        )
+    return found[:BRANDS_KEPT]
 
 
 def _danish(response, kind):
@@ -653,7 +747,7 @@ def _enrich_one(row):
 
 
 def _wanted_first():
-    """Content ids of titles someone on SiloTrack tracks or picked: filled in first."""
+    """Content ids of titles someone on Silo tracks or picked: filled in first."""
     from app.models import TV, Movie, TastePick
     from users.models import SiloTitle
 
@@ -712,7 +806,9 @@ def _waiting(titles):
         Q(enriched_at__isnull=True)
         | Q(links_at__isnull=True)
         | Q(translated_at__isnull=True)
-        | Q(keywords_at__isnull=True),
+        | Q(keywords_at__isnull=True)
+        | Q(brands_at__isnull=True)
+        | Q(art_at__isnull=True),
     )
 
 
@@ -726,28 +822,31 @@ def _enrich(limit, seconds):
     failed = {cid: when for cid, when in failed.items() if when > cutoff}
     # Titles never filled in come first, newest first; then those filled in before
     # a newer field (TMDB's links, the Danish texts), most voted first
+    # Danish titles before the others (their Danish poster and logo come with a re-read)
     waiting = sorted(
         (
             (
                 enriched is None,
+                language == "da",
                 added or timezone.now() - timedelta(days=36500),
                 votes,
                 cid,
             )
-            for cid, added, enriched, votes in _waiting(SiloTitle.objects).values_list(
+            for cid, added, enriched, votes, language in _waiting(SiloTitle.objects).values_list(
                 "content_id",
                 "added_at",
                 "enriched_at",
                 "vote_count",
+                "original_language",
             )
             if cid not in failed
         ),
-        key=lambda w: (w[0], w[1] if w[0] else w[2]),
+        key=lambda w: (w[0], w[1], w[2] if w[0] else w[3]),
         reverse=True,
     )
     wanted = set(_wanted_first())
-    ids = [w[3] for w in waiting if w[3] in wanted][:limit]
-    ids += [w[3] for w in waiting if w[3] not in wanted][: limit - len(ids)]
+    ids = [w[4] for w in waiting if w[4] in wanted][:limit]
+    ids += [w[4] for w in waiting if w[4] not in wanted][: limit - len(ids)]
     if len(ids) < limit:
         ids += _danish_again(
             min(limit - len(ids), DANISH_AGAIN_PER_RUN), wanted, failed
@@ -815,7 +914,9 @@ def _fill_in(ids, deadline, failed):
                 setattr(row, name, value)
             if language and not row.original_language:
                 row.original_language = language[:12]
-            row.enriched_at = row.links_at = row.translated_at = row.keywords_at = now
+            row.enriched_at = row.links_at = row.translated_at = row.keywords_at = (
+                row.brands_at
+            ) = row.art_at = now
             filled.append(row)
         SiloTitle.objects.bulk_update(filled, ENRICHED_FIELDS, batch_size=200)
         done += len(filled)

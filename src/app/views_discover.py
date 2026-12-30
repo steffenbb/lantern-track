@@ -168,6 +168,15 @@ def discover_page(request):
         )
         context["snapshot_made"] = opdag_snapshot.made_at(request.user)
         context["snapshot_next"] = opdag_snapshot.next_refresh()
+    if context["has_index"]:
+        from integrations import app_wave2
+
+        try:
+            context["taste_known"] = app_wave2.taste_known(
+                discover.context(request.user)
+            )
+        except (OSError, RuntimeError, ValueError, TypeError, KeyError):
+            context["taste_known"] = False
     if context["has_index"] and not context["open_taste"] and not filters.active:
         context["open_taste"] = context["welcome"] = discover_more.welcome_once(
             request.user
@@ -220,7 +229,7 @@ def _results_context(user, filters):
 
 
 def books_mood_url(text):
-    """SiloBooks's search for the tags a mood search names, or None."""
+    """Lantern Books's search for the tags a mood search names, or None."""
     import re
 
     from django.conf import settings
@@ -338,7 +347,7 @@ def discover_section(request, name):
         period = "year" if request.GET.get("period") == "year" else "all"
         context["period"] = period
         context["periods"] = [("all", _("Altid")), ("year", _("I år"))]
-        context["rows"] = discover.silotrack_top(user, period)
+        context["rows"] = discover.server_top(user, period)
     elif name == "two":
         friends_list = discover_more.friends_for_two(user)
         wanted = request.GET.get("friend", "")
@@ -412,13 +421,21 @@ def kept_section(user, name, key=""):
     """A kept row's context: from the snapshot, else worked out once and kept until the next one."""
     cache_key = section_key(user, name, key)
     kept = cache.get(cache_key)
+    ctx = discover.context(user) if opdag_snapshot.FROZEN.get() else None
     if kept is None:
+        if ctx is None:
+            ctx = discover.context(user)
         kept = work_out(user, name, key)
-        cache.set(cache_key, kept, opdag_snapshot.KEEP_SECONDS)
+        ttl = (
+            opdag_snapshot.COLD_KEEP_SECONDS
+            if ctx.weight_total < opdag_snapshot.FROZEN_FROM
+            else opdag_snapshot.KEEP_SECONDS
+        )
+        cache.set(cache_key, kept, ttl)
     if name == "preset" and key == "planlagt":
         return kept  # the user's own planned titles: nothing to take out
     return opdag_snapshot.drop_done(
-        kept, discover.context(user) if opdag_snapshot.FROZEN.get() else None
+        kept, ctx if opdag_snapshot.FROZEN.get() else None
     )
 
 
@@ -726,7 +743,7 @@ def person_alert_cards(user):
 def discover_surprise(request):
     """One suggestion for tonight, in a box; "En anden" asks again."""
     filters = discover.Filters.from_query(request.GET)
-    skip = [s for s in request.GET.getlist("skip") if s][:40]
+    skip = list(dict.fromkeys(s for s in request.GET.getlist("skip") if s))[-120:]
     pick = discover.surprise(request.user, filters, skip)
     return render(
         request,
@@ -734,7 +751,7 @@ def discover_surprise(request):
         {
             "pick": pick,
             "filters": filters,
-            "skip": [*skip, pick.title.content_id] if pick else skip,
+            "skip": ([*skip, pick.title.content_id][-120:]) if pick else skip,
         },
     )
 
@@ -887,7 +904,7 @@ def people_search(request):
 
 
 def _book_follows(user):
-    """The authors, series and narrators the user follows in SiloBooks, when they use it."""
+    """The authors, series and narrators the user follows in Lantern Books, when they use it."""
     from app.models import BookReader
     from integrations import book_home
 
@@ -955,21 +972,12 @@ def follow_person(request, person_id):
     found = people.person(person_id)
     if not found:
         raise Http404
-    existing = FollowedPerson.objects.filter(
+    following = FollowedPerson.objects.filter(
         user=request.user, person_id=str(person_id)
+    ).exists()
+    following = people.set_following(
+        request.user, person_id, not following, found=found
     )
-    if existing.exists():
-        existing.delete()
-        following = False
-    else:
-        FollowedPerson.objects.create(
-            user=request.user,
-            person_id=str(person_id),
-            name=found["name"][:300],
-            image=found["image"],
-            department=found["department"][:50],
-        )
-        following = True
     return render(
         request,
         "app/components/person_follow_button.html",
@@ -1195,7 +1203,7 @@ def finish_title(request):
             )
         discover.forget_context(request.user)
         return HttpResponse(
-            f'<p class="text-sm text-emerald-300 p-3">{_("Markeret som set.")}</p>'
+            f'<p class="text-sm text-emerald-300 p-3">{_("Markeret som set.")}</p>',
         )
     silo_finish.close(request.user, content_id)
     return HttpResponse("")

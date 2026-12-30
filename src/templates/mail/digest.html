@@ -2,13 +2,13 @@
 {% load i18n %}
 {% block body %}
 <p style="margin:0 0 4px;font-size:13px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;">{{ start|date:"j. M" }} – {{ end|date:"j. M Y" }}</p>
-<h1 style="margin:0 0 18px;font-size:22px;">{% translate "Din uge på serveren" %}</h1>
+<h1 style="margin:0 0 18px;font-size:22px;">{% translate "Din uge på Silo" %}</h1>
 
 {% if wrapped %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 22px;background:linear-gradient(135deg,#6366f1,#ec4899);background-color:#6366f1;border-radius:12px;">
   <tr><td style="padding:20px 20px;color:#ffffff;">
     <p style="margin:0 0 4px;font-size:13px;opacity:.9;">{% translate "Nu er den her" %}</p>
-    <p style="margin:0 0 12px;font-size:20px;font-weight:700;">{% blocktranslate with year=wrapped.year %}Årets Wrapped {{ year }}{% endblocktranslate %}</p>
+    <p style="margin:0 0 12px;font-size:20px;font-weight:700;">{% blocktranslate with year=wrapped.year %}Lantern Track Wrapped {{ year }}{% endblocktranslate %}</p>
     <p style="margin:0 0 14px;font-size:15px;line-height:1.5;">{% translate "Dit år i film og serier: timer, favoritter og dine skøreste maratondage." %}</p>
     <a href="{{ wrapped.url }}" style="display:inline-block;background:#ffffff;color:#4338ca;font-weight:700;padding:10px 18px;border-radius:9px;text-decoration:none;">{% translate "Se dit Wrapped" %}</a>
   </td></tr>
@@ -88,7 +88,7 @@
 
 {% if books %}
 <h2 style="margin:0 0 4px;font-size:16px;">{% translate "Lyt eller læs" %}</h2>
-<p style="margin:0 0 10px;font-size:13px;color:#6b7280;">{% translate "Bøger i SiloBooks, valgt ud fra det, du ser." %}</p>
+<p style="margin:0 0 10px;font-size:13px;color:#6b7280;">{% translate "Bøger i Lantern Books, valgt ud fra det, du ser." %}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
   {% for book in books %}
   <tr>
@@ -100,7 +100,7 @@
 {% endif %}
 
 {% if new_for_you %}
-<h2 style="margin:0 0 4px;font-size:16px;">{% translate "Nyt på serveren til dig" %}</h2>
+<h2 style="margin:0 0 4px;font-size:16px;">{% translate "Nyt på Silo til dig" %}</h2>
 <p style="margin:0 0 10px;font-size:13px;color:#6b7280;">{% translate "Tilføjet i ugen og valgt ud fra det, du plejer at se." %}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
   {% for card in new_for_you %}
@@ -126,7 +126,7 @@
 {% endif %}
 
 {% if popular %}
-<h2 style="margin:0 0 10px;font-size:16px;">{% translate "Populært på serveren" %}</h2>
+<h2 style="margin:0 0 10px;font-size:16px;">{% translate "Populært på Silo" %}</h2>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
   {% for row in popular %}
   <tr>
@@ -139,7 +139,7 @@
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 6px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;">
   <tr><td style="padding:14px 16px;font-size:14px;line-height:1.5;">
-    <strong>{% translate "Vidste du, at du kan se dette i SiloTrack?" %}</strong><br>
+    <strong>{% translate "Vidste du, at du kan se dette i Lantern Track?" %}</strong><br>
     {{ tip.text }} <a href="{{ tip.url }}" style="color:#6366f1;">{% translate "Prøv det" %}</a>
   </td></tr>
 </table>

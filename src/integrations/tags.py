@@ -18,7 +18,6 @@ nothing breaks: Opdag uses the rules in "fallback" instead.
 import hashlib
 import json
 import logging
-import os
 import re
 
 from django.core.cache import cache
@@ -1068,10 +1067,10 @@ REST_SHARE = (
 REST_FLOOR = 1500  # free neurons always left for searches and the other background work
 REST_PER_RUN = 600  # labels a run, so a day's share spreads over the hours
 REST_SPENT_KEY = "tags-rest-neurons-{day}"
-# Optional single-day full-speed pass (set TAGS_SPRINT_DAY=YYYY-MM-DD in .env to enable);
-# otherwise background work stays within REST_SHARE.
-SPRINT_DAY = os.environ.get("TAGS_SPRINT_DAY", "").strip()
-SPRINT_NEURONS = 150_000
+# One day at full speed for the less-known titles (asked for on 14 Dec 2026): from the next day
+# they keep to REST_SHARE. Paid neurons allowed, up to SPRINT_NEURONS, never the searches' reserve.
+SPRINT_DAY = "2026-12-14"  # Copenhagen date
+SPRINT_NEURONS = 150_000  # about $1.65
 SPRINT_CHUNK = 1200
 SPRINT_THREADS = 12
 SPRINT_REBUILD_AFTER = 20_000
@@ -1116,9 +1115,41 @@ def _read(path):
 
 
 def _write(path, found):
-    part = path.with_suffix(".part")
-    part.write_text(json.dumps(found))
-    part.replace(path)
+    import os
+    import tempfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=path.parent, prefix=f".{path.name}.", suffix=".part"
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(found, handle)
+        os.replace(tmp_name, path)
+    except BaseException:
+        import contextlib
+
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
+
+
+def _checks_lock():
+    import contextlib
+    import fcntl
+
+    @contextlib.contextmanager
+    def locked():
+        lock_path = _folder() / ".tag_checks.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        with lock_path.open("a+", encoding="utf-8") as handle:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+    return locked()
 
 
 def _first_round():
@@ -1189,14 +1220,15 @@ def reviews():
 
 
 def _save_checks(current, reviewed=None):
-    _write(_version_file(CHECK_VERSION), current)
-    if reviewed is not None:
-        _write(_reviews_file(), reviewed)
-    merged = {cid: dict(verdicts) for cid, verdicts in _first_round().items()}
-    for layer in (current, picks(), reviewed if reviewed is not None else reviews()):
-        for cid, verdicts in layer.items():
-            merged.setdefault(cid, {}).update(verdicts)
-    _write(checks_file(), merged)
+    with _checks_lock():
+        _write(_version_file(CHECK_VERSION), current)
+        if reviewed is not None:
+            _write(_reviews_file(), reviewed)
+        merged = {cid: dict(verdicts) for cid, verdicts in _first_round().items()}
+        for layer in (current, picks(), reviewed if reviewed is not None else reviews()):
+            for cid, verdicts in layer.items():
+                merged.setdefault(cid, {}).update(verdicts)
+        _write(checks_file(), merged)
 
 
 def available():
@@ -1476,7 +1508,7 @@ PICK_MOST = 3
 PICK_VOTES = 20  # titles fewer have rated are left (rarely shown)
 PICK_CHUNK = 400
 PICK_THREADS = 12
-PICK_NEURONS = 120_000  # the most the whole pass may spend
+PICK_NEURONS = 120_000  # the most the whole pass may spend (about $1.30)
 PICK_SPENT_KEY = "tags-pick-neurons"
 PICK_RUNNING_KEY = "tags-pick-running"
 PICK_DONE_KEY = "tags-pick-done"
@@ -1574,13 +1606,14 @@ def pick_untagged():
             def one(row, ceiling=ceiling, asked_before=asked_before):
                 content_id, title, year, overview, genres = row
                 if workers_ai.used() >= ceiling:
-                    return content_id, None
+                    return content_id, None, False
                 try:
                     keys = _pick(title, year, overview, genres)
                     if keys is None:
                         return (
                             content_id,
                             {},
+                            False,
                         )  # no usable reply: don't ask about it again
                     verdicts = {}
                     for key in keys:
@@ -1589,19 +1622,24 @@ def pick_untagged():
                         answer = _ask(title, year, overview, [key], genres=genres)
                         if answer and key in answer:
                             verdicts[key] = answer[key]
-                    return content_id, verdicts
+                    return content_id, verdicts, False
                 except workers_ai.Unavailable:
-                    return content_id, None
+                    return content_id, None, True
                 except Exception:
                     logger.exception("Tag pick failed")
-                    return content_id, None
+                    return content_id, None, True
 
             with ThreadPoolExecutor(max_workers=PICK_THREADS) as pool:
                 answers = list(pool.map(one, rows))
             done = 0
-            for content_id, verdicts in answers:
+            new_picks = {}
+            saw_transient = False
+            for content_id, verdicts, transient in answers:
+                if transient:
+                    saw_transient = True
                 if verdicts is not None:
                     found[content_id] = verdicts
+                    new_picks[content_id] = verdicts
                     done += 1
             cache.set(
                 PICK_SPENT_KEY,
@@ -1609,11 +1647,14 @@ def pick_untagged():
                 30 * 24 * 60 * 60,
             )
             if done:
-                _write(_picks_file(), found)
+                with _checks_lock():
+                    latest = picks()
+                    latest.update(new_picks)
+                    _write(_picks_file(), latest)
                 _save_checks(current_checks())
             total += done
             since_build += done
-            tagged = sum(1 for cid, v in answers if v and any(v.values()))
+            tagged = sum(1 for _cid, v, _t in answers if v and any(v.values()))
             logger.info(
                 "Tag picks: %s titles (%s got a tag), %s so far, %.0f neurons",
                 done,
@@ -1625,7 +1666,8 @@ def pick_untagged():
                 catalog_store.request_build()
                 since_build = 0
             if not done:
-                if workers_ai.used() < ceiling:  # the rest gave no usable reply
+                if not saw_transient and workers_ai.used() < ceiling:
+                    # Every title genuinely returned no usable reply (not a Cloudflare outage)
                     cache.set(PICK_DONE_KEY, "1", 7 * 24 * 60 * 60)
                 break
     finally:
@@ -1638,7 +1680,8 @@ def pick_untagged():
 # Well-known titles still with no tag after the small model's picks: the larger model
 # (the one whose second look the checks trust) picks their shelves. Its pick is the
 # strict judgement, so no separate check follows. It may use the month's paid pool
-# too, never the part kept for searches nor what the Danish texts still need today.
+# too (the user's choice, 17 Dec 2026: finish in a day for about $0.55), never the
+# part kept for searches nor what the Danish texts still need today.
 KNOWN_VOTES = 300
 KNOWN_CHUNK = 120
 KNOWN_THREADS = 6
@@ -1700,6 +1743,7 @@ def pick_known(limit=KNOWN_CHUNK, chat=None):
 
         with ThreadPoolExecutor(max_workers=KNOWN_THREADS) as pool:
             answers = list(pool.map(one, rows))
+        new_picks = {}
         for content_id, keys in answers:
             if keys is NOT_ASKED:
                 continue
@@ -1707,11 +1751,15 @@ def pick_known(limit=KNOWN_CHUNK, chat=None):
             asked += 1
             if keys:
                 found[content_id] = dict.fromkeys(keys, True)
+                new_picks[content_id] = dict.fromkeys(keys, True)
                 tagged += 1
         if asked:
             _write(_known_file(), done)
         if tagged:
-            _write(_picks_file(), found)
+            with _checks_lock():
+                latest = picks()
+                latest.update(new_picks)
+                _write(_picks_file(), latest)
             _save_checks(current_checks())
             cache.delete(COVERAGE_KEY)
         if asked:

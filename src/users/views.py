@@ -1,6 +1,5 @@
 import logging
 
-import apprise
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, update_session_auth_hash
@@ -19,6 +18,7 @@ from django_celery_beat.models import PeriodicTask
 
 from app.models import Item, MediaTypes
 from app.providers import tmdb
+from events import apprise_client
 from integrations import silo, silo_sync
 from integrations import tasks as integration_tasks
 from integrations.imports import helpers as import_helpers
@@ -193,9 +193,6 @@ def include_item(request):
 def test_notification(request):
     """Send a test notification to the user."""
     try:
-        # Create Apprise instance
-        apobj = apprise.Apprise()
-
         # Add all notification URLs
         notification_urls = [
             url.strip()
@@ -208,10 +205,10 @@ def test_notification(request):
 
         for url in notification_urls:
             validate_apprise_url(url)
-            apobj.add(url)
 
         # Send test notification
-        result = apobj.notify(
+        sent, blocked_hosts = apprise_client.notify(
+            notification_urls,
             title=_("YamTrack Test Notification"),
             body=_(
                 "This is a test notification from YamTrack. "
@@ -219,8 +216,17 @@ def test_notification(request):
             ),
         )
 
-        if result:
+        if sent:
             messages.success(request, _("Test notification sent successfully!"))
+        elif blocked_hosts:
+            messages.error(
+                request,
+                _(
+                    "Notifications can't be sent to %(hosts)s. "
+                    "Ask your administrator to allow it."
+                )
+                % {"hosts": ", ".join(dict.fromkeys(blocked_hosts))},
+            )
         else:
             messages.error(request, _("Failed to send test notification."))
     except ValidationError as error:
@@ -266,6 +272,7 @@ def preferences(request):
     language_before = request.user.ui_language
     request.user.clickable_media_cards = "clickable_media_cards" in request.POST
     request.user.obfuscate_unseen_episodes = "obfuscate_unseen_episodes" in request.POST
+    request.user.include_specials = "include_specials" in request.POST
     request.user.quick_watch_date = request.POST.get(
         "quick_watch_date",
         QuickWatchDateChoices.CURRENT_DATE,
@@ -316,7 +323,7 @@ def preferences(request):
         # The Silo rows keep their old names until the start screen is applied
         request.session[SILO_ROWS_OFFER_KEY] = request.user.ui_language
         if request.user.silo_rows:
-            # SiloTrack's own rows in Silo get their new names right away
+            # Lantern Track's own rows in Silo get their new names right away
             from integrations import tasks as integration_tasks
 
             integration_tasks.silo_collections_all_one.apply_async(
@@ -512,7 +519,7 @@ def _require_silo(request):
 
 @require_POST
 def start_silo_import(request):
-    """Copy the user's Silo watch history into SiloTrack in the background."""
+    """Copy the user's Silo watch history into Lantern Track in the background."""
     if _require_silo(request):
         integration_tasks.silo_import_history.delay(request.user.id)
         messages.info(
@@ -565,7 +572,7 @@ def silo_progress(request):
 
 @require_POST
 def start_silo_export(request):
-    """Mark the user's SiloTrack history watched in Silo in the background."""
+    """Mark the user's Lantern Track history watched in Silo in the background."""
     if _require_silo(request):
         integration_tasks.silo_export_history.delay(request.user.id)
         messages.info(

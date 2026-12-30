@@ -55,7 +55,7 @@ def test(request):
     sent = push.deliver(
         request.user,
         {
-            "title": "SiloTrack",
+            "title": "Lantern Track",
             "body": gettext("Sådan ser dine notifikationer ud. 🎬"),
             "url": reverse("home"),
         },

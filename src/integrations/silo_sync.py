@@ -1,11 +1,11 @@
-"""Syncing watch history between Silo and SiloTrack.
+"""Syncing watch history between Silo and Lantern Track.
 
 Three flows share this module:
 
 - Live events: the Silo bridge relays each user's Silo realtime events to
-  SiloTrack, and process_event records what they describe.
+  Lantern Track, and process_event records what they describe.
 - Import from Silo: copies the profile's finished movies and episodes into
-  SiloTrack with the time Silo recorded them. The same code, run every
+  Lantern Track with the time Silo recorded them. The same code, run every
   few minutes from the last sync point, catches anything the bridge missed.
 - Export to Silo: marks what is watched here as watched in Silo.
 

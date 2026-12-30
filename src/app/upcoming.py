@@ -111,6 +111,9 @@ def _upcoming(user):
         )
         card = {
             "title": item.title,
+            "source": item.source,
+            "media_type": kind,
+            "media_id": str(item.media_id),
             "image": item.image,
             "season": item.season_number,
             "episode": event.content_number,

@@ -1,6 +1,6 @@
-# Contributing to SiloTrack
+# Contributing to Lantern Track
 
-Thanks for helping out! SiloTrack is a customized fork of
+Thanks for helping out! Lantern Track is a customized fork of
 [Yamtrack](https://github.com/FuzzyGrim/Yamtrack) for
 [Silo](https://github.com/Silo-Server/silo-server) media servers. Bug reports,
 fixes, translations and documentation improvements are all welcome.
@@ -11,18 +11,18 @@ Please report security problems privately, as described in
 
 ## Branches: `main` and `dev`
 
-- **`main`** is SiloTrack. Open every pull request against `main`. Images
-  (`ghcr.io/steffenbb/silotrack`) and the documentation are built from it.
+- **`main`** is Lantern Track. Open every pull request against `main`. Images
+  (`ghcr.io/steffenbb/lantern-track`) and the documentation are built from it.
 - **`dev`** mirrors upstream Yamtrack, untouched. It is only used to bring
   upstream changes into `main`; please don't open pull requests against it.
 
 ### Upstream or here?
 
-If a bug or improvement concerns something SiloTrack inherits unchanged from
+If a bug or improvement concerns something Lantern Track inherits unchanged from
 Yamtrack (and it also happens in plain Yamtrack), consider fixing it
 [upstream](https://github.com/FuzzyGrim/Yamtrack) instead: every Yamtrack user
-benefits, and SiloTrack picks it up with the next upstream sync. Anything about
-Silo, discovery, friends, the staff admin, SiloBooks or the bridge belongs here.
+benefits, and Lantern Track picks it up with the next upstream sync. Anything about
+Silo, discovery, friends, the staff admin, Lantern Books or the bridge belongs here.
 
 ## Development setup
 
@@ -31,8 +31,8 @@ changes, the Tailwind CSS CLI. The full guide is in
 [docs/development.md](docs/development.md); the short version:
 
 ```bash
-git clone https://github.com/steffenbb/silotrack.git
-cd silotrack
+git clone https://github.com/steffenbb/lantern-track.git
+cd lantern-track
 uv sync                       # app + lint + test dependencies
 uv run pre-commit install     # optional, runs the checks before each commit
 cp .env.example .env          # then set at least SECRET and DEBUG=True
@@ -89,9 +89,9 @@ makemigrations`). If you change dependencies, edit `pyproject.toml` and run
 
 ## License
 
-SiloTrack is licensed under the
+Lantern Track is licensed under the
 [GNU Affero General Public License v3.0](LICENSE), like Yamtrack. By
 contributing you agree that your contributions are licensed under the same
 license. The companion projects
-[silo-track-bridge](https://github.com/steffenbb/silo-track-bridge) and
-[silobooks](https://github.com/steffenbb/silobooks) are AGPL-3.0 as well.
+[lantern-bridge](https://github.com/steffenbb/lantern-bridge) and
+[lantern-books](https://github.com/steffenbb/lantern-books) are AGPL-3.0 as well.

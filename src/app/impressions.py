@@ -9,10 +9,38 @@ FADE_DAYS, so a title shown a lot a month ago is offered afresh. Opening a
 title's page clears it and counts for the row it was opened from.
 """
 
+import contextlib
 import random
+import threading
 import time
 
 from django.core.cache import cache
+
+_LOCK_MAP_GUARD = threading.Lock()
+_LOCAL_LOCKS = {}
+
+
+@contextlib.contextmanager
+def _cache_lock(key):
+    """Best-effort atomic lock across threads and workers for cache RMW."""
+    with _LOCK_MAP_GUARD:
+        local = _LOCAL_LOCKS.get(key)
+        if local is None:
+            local = threading.Lock()
+            _LOCAL_LOCKS[key] = local
+    lock_key = f"{key}:lock"
+    with local:
+        acquired = False
+        for attempt in range(20):
+            if cache.add(lock_key, "1", timeout=3):
+                acquired = True
+                break
+            time.sleep(min(0.05, 0.005 * (attempt + 1)))
+        try:
+            yield
+        finally:
+            if acquired:
+                cache.delete(lock_key)
 
 KEEP_DAYS = 21
 FADE_DAYS = 5  # a showing counts half after this long
@@ -34,6 +62,9 @@ LEARNED_ROWS = (
     "boble",
     "popular",
 )
+# The apps' rows count by their kind as "app:<kind>" ("app:because"): the apps'
+# pages move a kind up or down by them (integrations.app_api.app_learned_points)
+APP_ROW_PREFIX = "app:"
 ROW_FADE_DAYS = 30
 ROWS_SECONDS = 120 * 24 * 60 * 60
 PRIOR_OPENED = 1.0  # every row starts as if opened once in twenty showings
@@ -64,34 +95,40 @@ def record(user, content_ids, slot, row=None):
     ids = [c for c in dict.fromkeys(content_ids) if c]
     if not ids:
         return
-    shown = _load(user)
-    now = time.time()
-    new = 0
-    for cid in ids:
-        count, last_slot, when = shown.get(cid, (0.0, "", now))
-        if last_slot == slot:
-            continue
-        shown[cid] = (_faded(count, when, now, FADE_DAYS) + 1, slot, now)
-        new += 1
-    if len(shown) > MOST_KEPT:
-        shown = dict(
-            sorted(shown.items(), key=lambda kv: kv[1][2], reverse=True)[:MOST_KEPT]
-        )
-    cache.set(_key(user), shown, KEEP_DAYS * 24 * 60 * 60)
+    key = _key(user)
+    with _cache_lock(key):
+        shown = _load(user)
+        now = time.time()
+        new = 0
+        for cid in ids:
+            count, last_slot, when = shown.get(cid, (0.0, "", now))
+            if last_slot == slot:
+                continue
+            shown[cid] = (_faded(count, when, now, FADE_DAYS) + 1, slot, now)
+            new += 1
+        if len(shown) > MOST_KEPT:
+            shown = dict(
+                sorted(shown.items(), key=lambda kv: kv[1][2], reverse=True)[:MOST_KEPT]
+            )
+        cache.set(key, shown, KEEP_DAYS * 24 * 60 * 60)
     if row and new:
         _count_row(user, row, shown=new)
 
 
 def opened(user, content_id, row=None):
     """The user opened the title: it starts afresh, and its row did its job."""
-    shown = _load(user)
-    if content_id in shown:
-        del shown[content_id]
-        cache.set(_key(user), shown, KEEP_DAYS * 24 * 60 * 60)
-    silo = cache.get(_silo_key(user))
-    if isinstance(silo, dict) and content_id in silo:
-        del silo[content_id]
-        cache.set(_silo_key(user), silo, KEEP_DAYS * 24 * 60 * 60)
+    key = _key(user)
+    with _cache_lock(key):
+        shown = _load(user)
+        if content_id in shown:
+            del shown[content_id]
+            cache.set(key, shown, KEEP_DAYS * 24 * 60 * 60)
+    silo_key = _silo_key(user)
+    with _cache_lock(silo_key):
+        silo = cache.get(silo_key)
+        if isinstance(silo, dict) and content_id in silo:
+            del silo[content_id]
+            cache.set(silo_key, silo, KEEP_DAYS * 24 * 60 * 60)
     if row:
         _count_row(user, row, opened=1)
 
@@ -132,19 +169,21 @@ def record_silo(user, content_ids):
     if not ids:
         return
     weight = 1.0 if choosing(user) else NOT_CHOOSING_WEIGHT
-    shown = cache.get(_silo_key(user))
-    shown = shown if isinstance(shown, dict) else {}
-    now = time.time()
-    day = time.strftime("%Y-%m-%d", time.gmtime(now))
-    for cid in ids:
-        count, last_day, when = shown.get(cid, (0.0, "", now))
-        if last_day != day:
-            shown[cid] = (_faded(count, when, now, FADE_DAYS) + weight, day, now)
-    if len(shown) > MOST_KEPT:
-        shown = dict(
-            sorted(shown.items(), key=lambda kv: kv[1][2], reverse=True)[:MOST_KEPT]
-        )
-    cache.set(_silo_key(user), shown, KEEP_DAYS * 24 * 60 * 60)
+    silo_key = _silo_key(user)
+    with _cache_lock(silo_key):
+        shown = cache.get(silo_key)
+        shown = shown if isinstance(shown, dict) else {}
+        now = time.time()
+        day = time.strftime("%Y-%m-%d", time.gmtime(now))
+        for cid in ids:
+            count, last_day, when = shown.get(cid, (0.0, "", now))
+            if last_day != day:
+                shown[cid] = (_faded(count, when, now, FADE_DAYS) + weight, day, now)
+        if len(shown) > MOST_KEPT:
+            shown = dict(
+                sorted(shown.items(), key=lambda kv: kv[1][2], reverse=True)[:MOST_KEPT]
+            )
+        cache.set(silo_key, shown, KEEP_DAYS * 24 * 60 * 60)
 
 
 def penalties(user):
@@ -181,17 +220,19 @@ def reorder(user, found):
 
 
 def _count_row(user, row, shown=0, opened=0):
-    if row not in LEARNED_ROWS:
+    if row not in LEARNED_ROWS and not row.startswith(APP_ROW_PREFIX):
         return
-    rows = cache.get(_rows_key(user)) or {}
-    now = time.time()
-    s, o, when = rows.get(row, (0.0, 0.0, now))
-    rows[row] = (
-        _faded(s, when, now, ROW_FADE_DAYS) + shown,
-        _faded(o, when, now, ROW_FADE_DAYS) + opened,
-        now,
-    )
-    cache.set(_rows_key(user), rows, ROWS_SECONDS)
+    rkey = _rows_key(user)
+    with _cache_lock(rkey):
+        rows = cache.get(rkey) or {}
+        now = time.time()
+        s, o, when = rows.get(row, (0.0, 0.0, now))
+        rows[row] = (
+            _faded(s, when, now, ROW_FADE_DAYS) + shown,
+            _faded(o, when, now, ROW_FADE_DAYS) + opened,
+            now,
+        )
+        cache.set(rkey, rows, ROWS_SECONDS)
 
 
 def row_stats(user):
@@ -312,3 +353,148 @@ def freshen(user, row, ids, slot):
         weights.pop(n)
     first = head + drawn
     return first + [cid for cid in order if cid not in set(first)]
+
+
+# GenPage-style constrained whole-page sequence optimizer ----------------------------------
+
+PROTECTED_STYLES = frozenset(
+    {"top10", "because", "spotlight", "mood", "studio", "logo", "people", "trailers"}
+)
+
+
+def _row_item_ids(row, visible_k):
+    items = row.get("items") or ()
+    return {str(c.get("id")) for c in items[:visible_k] if isinstance(c, dict) and c.get("id")}
+
+
+def _row_entities(row):
+    out = set()
+    seed = row.get("seed")
+    if isinstance(seed, dict) and seed.get("id"):
+        out.add(("seed", str(seed["id"])))
+    person = row.get("person")
+    if isinstance(person, dict) and person.get("id"):
+        out.add(("person", str(person["id"])))
+    reason = row.get("reason")
+    if isinstance(reason, dict) and reason.get("key"):
+        out.add(("reason", str(reason["key"])))
+    return out
+
+
+def optimize_page_sequence(rows, user=None, *, pinned_kinds=(), pinned_head=1, visible_k=10):  # noqa: ARG001
+    """Order rows greedily for visual cadence, low overlap, and entity diversity.
+
+    Never drops a row (preserving all user ``custom_list`` rows). Enforces:
+    - No two adjacent identical non-``poster`` styles (using pigeonhole urgency
+      lookahead so repeated ``landscape`` rows spread early; only downgrades an
+      unavoidable excess generic ``landscape`` row to ``poster`` as a last resort).
+    - At most 2 consecutive ``poster`` rows when an alternative exists.
+    - Lower cross-row top-``visible_k`` Jaccard overlap across the preceding 3 rows.
+    - Entity / seed / person / reason-key / kind separation across adjacent rows.
+    """
+    rows = list(rows)
+    if len(rows) < 2:
+        return rows
+
+    if pinned_kinds:
+        pinned_set = set(pinned_kinds)
+        head = []
+        pool = []
+        still_head = True
+        for row in rows:
+            if still_head and row.get("kind") in pinned_set:
+                head.append(row)
+            else:
+                still_head = False
+                pool.append(row)
+        if not head and pinned_head > 0:
+            head, pool = rows[:pinned_head], rows[pinned_head:]
+    else:
+        split = max(0, min(pinned_head, len(rows)))
+        head, pool = rows[:split], rows[split:]
+
+    placed = list(head)
+    placed_ids = [_row_item_ids(r, visible_k) for r in placed]
+    placed_ents = [_row_entities(r) for r in placed]
+    remaining = [(idx, row, _row_item_ids(row, visible_k), _row_entities(row)) for idx, row in enumerate(pool)]
+    total_pool = max(len(remaining), 1)
+
+    while remaining:
+        rem_len = len(remaining)
+        style_counts = {}
+        for _idx, r, _ids, _ents in remaining:
+            st = r.get("style") or "poster"
+            if st != "poster":
+                style_counts[st] = style_counts.get(st, 0) + 1
+
+        prev = placed[-1] if placed else None
+        prev_style = (prev.get("style") or "poster") if prev else None
+        prev_kind = prev.get("kind") if prev else None
+        prev_is_poster = prev_style == "poster"
+        prev2_is_poster = (
+            len(placed) >= 2 and (placed[-2].get("style") or "poster") == "poster"
+        )
+        poster_run_full = prev_is_poster and prev2_is_poster
+
+        # Pigeonhole guard: if a non-poster style takes >= ceil(rem_len/2) slots,
+        # schedule it whenever it is allowed so it never piles up at the tail.
+        urgent_threshold = (rem_len + 1) // 2
+        best_pos = 0
+        best_score = None
+        for pos, (orig_idx, cand, cand_ids, cand_ents) in enumerate(remaining):
+            st = cand.get("style") or "poster"
+            score = 1.0 - 0.35 * (orig_idx / total_pool)
+
+            if prev_style is not None:
+                if st == prev_style and st != "poster":
+                    score -= 1000.0
+                elif st != "poster" and style_counts.get(st, 0) >= urgent_threshold:
+                    score += 500.0
+                if st == "poster" and poster_run_full:
+                    score -= 3.5
+                elif (
+                    st not in ("poster", "landscape")
+                    and prev_style not in ("poster", "landscape")
+                ):
+                    score -= 2.0
+
+            if cand_ids:
+                for dist in range(1, min(3, len(placed_ids)) + 1):
+                    other = placed_ids[-dist]
+                    if other:
+                        union = len(cand_ids | other)
+                        if union:
+                            score -= 3.0 * (len(cand_ids & other) / union) / dist
+
+            if prev is not None:
+                if cand_ents and placed_ents[-1] and (cand_ents & placed_ents[-1]):
+                    score -= 3.5
+                if cand.get("kind") == prev_kind and prev_kind is not None:
+                    score -= 3.5 if prev_kind != "custom_list" else 1.0
+                if len(placed_ents) >= 2 and cand_ents and (cand_ents & placed_ents[-2]):
+                    score -= 1.25
+
+            if best_score is None or score > best_score:
+                best_score = score
+                best_pos = pos
+
+        _orig_idx, chosen, chosen_ids, chosen_ents = remaining.pop(best_pos)
+        placed.append(chosen)
+        placed_ids.append(chosen_ids)
+        placed_ents.append(chosen_ents)
+
+    # Final safety pass: if mathematically impossible to separate all landscape rows,
+    # downgrade only excess generic landscape rows to poster (never protected styles).
+    result = []
+    for row in placed:
+        if result:
+            prev_st = result[-1].get("style") or "poster"
+            cur_st = row.get("style") or "poster"
+            if (
+                cur_st == prev_st
+                and cur_st == "landscape"
+                and row.get("kind") not in PROTECTED_STYLES
+            ):
+                row = {**row, "style": "poster"}
+        result.append(row)
+    return result

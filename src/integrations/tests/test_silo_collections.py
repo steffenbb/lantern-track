@@ -1,4 +1,4 @@
-"""SiloTrack's rows in Silo and lists shown in Silo, against a fake Silo."""
+"""Lantern Track's rows in Silo and lists shown in Silo, against a fake Silo."""
 
 import itertools
 import re
@@ -402,7 +402,13 @@ class SiloCollectionsTests(RowLifetimeTests, RowPaceTests, DanishTestCase):
         )
         # Again: nothing new is made or added
         before = dict(self.silo.collections)
-        with patch("django.utils.timezone.localdate", return_value=june):
+        with (
+            patch("django.utils.timezone.localdate", return_value=june),
+            patch(
+                "integrations.silo_rows_more.occasion_for",
+                side_effect=lambda _now=None: silo_rows_more.OCCASIONS[4],
+            ),
+        ):
             silo_collections.sync_user(self.user)
         self.assertEqual(set(self.silo.collections), set(before))
         self.assertEqual(
@@ -891,7 +897,7 @@ class SiloCollectionsTests(RowLifetimeTests, RowPaceTests, DanishTestCase):
         self.assertIn("p4", ids)  # "Nordisk" stays
         server = next(r for r in self.silo.home if r["id"] == "p5")
         self.assertTrue(server["hidden"])  # Silo's own row is hidden, not deleted
-        # SiloTrack's own "Skjulte perler" (from Opdag) is not a retired row
+        # Silo's own "Skjulte perler" (from Opdag) is not a retired row
         self.assertIn("Skjulte perler", [r.get("title") for r in self.silo.home])
 
     def test_rotating_task_runs_once_a_window(self):
@@ -1274,3 +1280,109 @@ class OverrideTests(SimpleTestCase):
         sent = silo_collections.sendable(rows)
         self.assertEqual([r["id"] for r in sent], ["b", "c"])
         self.assertEqual(sent[0]["config"], {"user_collection_id": "c"})
+
+
+from unittest import mock as _mock
+
+from django.contrib.auth import get_user_model as _get_user_model
+from django.test import TestCase as _TestCase
+
+from integrations.imports import helpers as _helpers
+
+
+class AuditV4CollectionTests(_TestCase):
+    def setUp(self):
+        self.user = _get_user_model().objects.create_user(
+            username="coluser",
+            password="x",
+            silo_api_key=_helpers.encrypt("k"),
+            silo_profile_id="p1",
+        )
+
+    def test_gone_smart_list_key_fits_max_length_40(self):
+        long_key = "s" * 40
+        link = SiloCollection.objects.create(
+            user=self.user, kind="smart", key=long_key, silo_id="c-1"
+        )
+        with (
+            patch("app.discover_more.smart_list_key", return_value=long_key),
+            patch("integrations.silo_collections.queue_lists"),
+        ):
+            silo_collections.set_smart_list_in_silo(
+                self.user, "very long smart list name", enabled=False
+            )
+        link.refresh_from_db()
+        self.assertTrue(link.key.startswith("gone-"))
+        self.assertLessEqual(len(link.key), 40)
+
+    def test_clear_library_drops_orphan_collection_rows(self):
+        saved = []
+        remote = _mock.Mock()
+        remote.library_rows.return_value = [
+            {
+                "id": "orphan",
+                "position": 0,
+                "section_type": "collection",
+                "title": "Orphan",
+                "config": {},
+            },
+            {
+                "id": "keep",
+                "position": 1,
+                "section_type": "favorites",
+                "title": "Keep",
+            },
+        ]
+        remote.sections.return_value = {}
+        remote.save_library_rows.side_effect = lambda lib_id, rows: saved.append(
+            (lib_id, rows)
+        )
+        silo_collections._clear_library(remote, "lib1", {"c1"}, user=None)
+        self.assertEqual(len(saved), 1)
+        self.assertEqual([r["id"] for r in saved[0][1]], ["keep"])
+
+    def test_sync_list_keeps_unindexed_silo_items_out_of_members(self):
+        custom_list = CustomList.objects.create(name="Synced", owner=self.user)
+        link = SiloCollection.objects.create(
+            user=self.user,
+            kind="list",
+            key=str(custom_list.id),
+            silo_id="col-1",
+            members=[],
+        )
+        remote = _mock.Mock()
+        remote.items.return_value = ["unindexed-1"]
+        with patch("integrations.silo_catalog.get_many", return_value={}):
+            silo_collections.sync_list(self.user, remote, link, {"col-1"})
+        link.refresh_from_db()
+        self.assertEqual(link.members, [])
+        remote.remove.assert_not_called()
+
+    def test_remove_rows_cleans_page_rows_before_delete(self):
+        SiloCollection.objects.create(
+            user=self.user, kind="foryou", key="", silo_id="c-home"
+        )
+        order = []
+        remote = _mock.Mock()
+        remote.home_rows.return_value = [
+            {
+                "id": "r1",
+                "position": 0,
+                "section_type": "collection",
+                "config": {"user_collection_id": "c-home"},
+            },
+            {"id": "r2", "position": 1, "section_type": "favorites"},
+        ]
+        remote.libraries.return_value = []
+        remote.save_home_rows.side_effect = lambda rows: order.append(
+            ("save_home", [r["id"] for r in rows])
+        )
+        remote.delete.side_effect = lambda cid: order.append(("delete", cid))
+        ctx = _mock.MagicMock()
+        ctx.__enter__.return_value = _mock.Mock()
+        with (
+            patch("integrations.silo_collections.signed_in", return_value=ctx),
+            patch("integrations.silo_collections.Remote", return_value=remote),
+        ):
+            silo_collections.remove_rows(self.user)
+        self.assertEqual(order, [("save_home", ["r2"]), ("delete", "c-home")])

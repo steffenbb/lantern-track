@@ -2,7 +2,7 @@
 
 A mark made here is also set in Silo (its recommendations then leave the
 title out too), and marks made in Silo are read in once a day. Every
-suggestion in SiloTrack (Home rows, Opdag, More like this) skips them.
+suggestion in Lantern Track (Home rows, Opdag, More like this) skips them.
 """
 
 import logging
@@ -124,4 +124,11 @@ def pull_from_silo(user):
             added += int(created)
     except silo.SiloError as error:
         logger.info("Silo not-interested list for user %s: %s", user.id, error)
+    if added:
+        if hasattr(user, "_not_interested_keys"):
+            delattr(user, "_not_interested_keys")
+        from app import discover, taste_model
+
+        taste_model.forget_taste(user)
+        discover.forget_context(user)
     return added

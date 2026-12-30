@@ -33,7 +33,8 @@ MIN_TITLES = 3  # distinct titles needed to call a streak a viewing phase
 MIN_GENRE_SHARE = 0.6  # share of distinct titles in window sharing the phase genre
 MIN_MODIFIER_SHARE = 0.6  # share needed to qualify a decade/language/country modifier
 MIN_DECADE_ONLY_SHARE = 0.75
-MIN_PLOT_COHESION = 0.45  # average pairwise cosine similarity for a plot-driven phase
+MIN_PLOT_COHESION = 0.45  # average pairwise cosine similarity for legacy PCA-128 plot vectors
+MIN_PLOT_COHESION_Q8 = 0.38  # threshold for ABTT-centered full-dim bge-m3 q8 vectors
 CACHE_SECONDS = 30 * 60
 
 # Broad genres that co-occur on almost everything get a slight tie-break discount
@@ -267,7 +268,7 @@ def _phase_query(*, genre="", decade=None, lang="", country=""):
 
 
 def _format_label(*, genre="", decade=None, lang="", country=""):
-    """Build a natural Danish/localized label like "90'er-science fiction" or "Nordisk krimi"."""
+    """Build a natural Danish/localized label like '90'er-science fiction' or 'Nordisk krimi'."""
     genre_label = str(discover.GENRES[genre][0]) if genre in discover.GENRES else ""
     if genre == "animation" and (lang == "ja" or country == "JP"):
         return _("Anime")
@@ -293,7 +294,7 @@ def _format_label(*, genre="", decade=None, lang="", country=""):
     return _("Tema-fase")
 
 
-def _evaluate_window(events, vectors):
+def _evaluate_window(events, vectors, min_cohesion=MIN_PLOT_COHESION):
     """Describe the strongest cohesive phase in a window of events, or None."""
     unique = _unique_titles(events)
     if len(unique) < MIN_TITLES:
@@ -314,7 +315,7 @@ def _evaluate_window(events, vectors):
             continue
         share = cnt / n
         if share < MIN_GENRE_SHARE and not (
-            share >= 0.5 and cohesion >= MIN_PLOT_COHESION
+            share >= 0.5 and cohesion >= min_cohesion
         ):
             continue
         weighted = share * GENERIC_GENRE_WEIGHT.get(g, 1.0)
@@ -361,7 +362,7 @@ def _evaluate_window(events, vectors):
         kind = "decade"
         strength = round(dec_cnt / n, 3)
         matched_events = [e for e in unique if e.decade == use_decade]
-    elif cohesion >= MIN_PLOT_COHESION:
+    elif cohesion >= min_cohesion:
         kind = "theme"
         strength = round(cohesion, 3)
         matched_events = unique
@@ -393,7 +394,7 @@ def _evaluate_window(events, vectors):
     }
 
 
-def _extract_burst_phases(burst, vectors):
+def _extract_burst_phases(burst, vectors, min_cohesion=MIN_PLOT_COHESION):
     """Find franchise and thematic/genre phases within a single contiguous watch burst."""
     phases = []
     used_indices = set()
@@ -441,12 +442,13 @@ def _extract_burst_phases(burst, vectors):
             and (remaining[j].day - remaining[i].day).days <= MAX_PHASE_DAYS
         ):
             window = remaining[i : j + 1]
-            candidate = _evaluate_window(window, vectors)
+            candidate = _evaluate_window(window, vectors, min_cohesion=min_cohesion)
             if candidate is not None and (
                 best is None
                 or (candidate["count"], candidate["cohesion"])
                 >= (best["count"], best["cohesion"])
             ):
+                # Prefer longer cohesive windows; break ties by cohesion
                 best = candidate
                 best_end = j
             j += 1
@@ -494,18 +496,29 @@ def detect_phases(user, *, start=None, end=None, now=None, movies=None, episodes
         return []
 
     vectors = {}
+    min_cohesion = MIN_PLOT_COHESION
     cids = [e.content_id for e in events if e.content_id]
     if cids:
         try:
             from app import taste_model
+            from integrations import catalog_store, plot_q8
 
             vectors = taste_model.plot_vectors(cids)
+            store = catalog_store.get()
+            if (
+                store is not None
+                and plot_q8.available(store)
+                and plot_q8.abtt_model(store) is not None
+            ):
+                min_cohesion = MIN_PLOT_COHESION_Q8
         except Exception:
             logger.debug("Plot vectors unavailable for viewing phases", exc_info=True)
 
     raw_phases = []
     for burst in _split_bursts(events):
-        raw_phases.extend(_extract_burst_phases(burst, vectors))
+        raw_phases.extend(
+            _extract_burst_phases(burst, vectors, min_cohesion=min_cohesion)
+        )
 
     phases = _merge_adjacent(raw_phases)
     today = timezone.localtime(now).date() if now else timezone.localdate()
@@ -598,7 +611,7 @@ def phase_cards(user, limit=18, *, now=None):
 
 
 def yearly_phases(user, year, limit=6, *, movies=None, episodes=None):
-    """Chronological list of distinct viewing phases in `year`, for SiloTrack Wrapped."""
+    """Chronological list of distinct viewing phases in `year`, for Lantern Track Wrapped."""
     start = timezone.make_aware(timezone.datetime(year, 1, 1))
     end = timezone.make_aware(timezone.datetime(year + 1, 1, 1))
     found = detect_phases(user, start=start, end=end, movies=movies, episodes=episodes)

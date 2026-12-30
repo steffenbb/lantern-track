@@ -1237,6 +1237,53 @@ class TasteModelTests(DanishTestCase):
         self.assertEqual(taste_model.blend(902), taste_model.blend())
         cache.delete(taste_model.PERSONAL_BLEND_KEY.format(user_id=901))
 
+    def test_a_personal_blend_stays_when_a_run_learns_nothing(self):
+        from datetime import timedelta
+        from unittest import mock
+
+        import numpy as np
+        from django.core.cache import cache
+        from django.utils import timezone
+
+        rng = np.random.default_rng(3)
+        parts, mask = self._synthetic(3000, 0.03, rng, "quality")
+        everyone = dict(taste_model.BLEND_DEFAULT)
+        checked = [(parts, mask, True, 3000, 500, everyone, 903)]
+        key = taste_model.PERSONAL_BLEND_KEY.format(user_id=903)
+        try:
+            # A run that learns one, as in the test above
+            self.assertIn(903, taste_model._tune_personal(checked, everyone))
+            stored = cache.get(key)
+            own = stored["weights"]
+            base = taste_model._value(checked, everyone)
+            self.assertGreater(taste_model._value(checked, own), base)
+            worse = dict.fromkeys(everyone, 0.0) | {"w_pop": 1.0}
+            self.assertLess(taste_model._value(checked, worse), base)
+            with mock.patch.object(taste_model, "_learned", return_value=None):
+                # A later run finds nothing better: the one earned before stays
+                found = taste_model._tune_personal(checked, everyone)
+                self.assertEqual(found, {903: round(stored["gain"], 4)})
+                self.assertEqual(taste_model.blend(903), taste_model.blend(903) | own)
+                # Earned longer ago than PERSONAL_KEEP: it has to be earned again
+                cache.set(
+                    key,
+                    stored
+                    | {
+                        "when": timezone.now()
+                        - taste_model.PERSONAL_KEEP
+                        - timedelta(hours=1)
+                    },
+                    None,
+                )
+                self.assertEqual(taste_model._tune_personal(checked, everyone), {})
+                self.assertIsNone(cache.get(key))
+                # Recent but now worse than everyone's: dropped
+                cache.set(key, stored | {"weights": worse}, None)
+                self.assertEqual(taste_model._tune_personal(checked, everyone), {})
+                self.assertIsNone(cache.get(key))
+        finally:
+            cache.delete(key)
+
     def test_series_get_their_own_share_of_popularity(self):
         import numpy as np
         from django.core.cache import cache
@@ -1487,7 +1534,7 @@ class TasteModelTests(DanishTestCase):
             patch("app.admin_stats._worker_jobs", return_value=None),
             patch("app.admin_stats._bridge_status", return_value=None),
         ):
-            response = self.client.get(reverse("admin:silotrack_health"))
+            response = self.client.get(reverse("admin:lantern_track_health"))
         self.assertContains(response, "Smagsmodel: 40 titler")
         self.assertContains(response, "Træfsikkerhed")
         self.assertContains(response, "popularitet")
@@ -1701,6 +1748,10 @@ class TasteModelTests(DanishTestCase):
         self.assertEqual(result["per_user"][0]["name"], "newcomer")
         self.assertEqual(result["per_user"][0]["hidden"], 1)
         self.assertGreater(result["per_user"][0]["pool"], 0)
+        # Each hidden title is listed once: placed, or among those not ranked
+        mine = result["per_user"][0]
+        self.assertEqual(len(mine["places"]) + len(mine["unranked"]), mine["hidden"])
+        self.assertTrue(all(place >= 1 for place in mine["places"].values()))
 
     def test_animation_penalty_follows_how_much_the_user_watches_it(self):
         self.assertEqual(discover.animation_penalty(0.0, 0.12, 18), 18)

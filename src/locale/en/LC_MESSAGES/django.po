@@ -135,7 +135,7 @@ msgstr "Unknown user or action."
 msgid "You cannot deactivate your own account."
 msgstr "You cannot deactivate your own account."
 
-#: app/admin_stats.py:616 templates/admin/silotrack_statistics.html:59
+#: app/admin_stats.py:616 templates/admin/lantern_track_statistics.html:59
 msgid "Users"
 msgstr "Users"
 
@@ -1376,7 +1376,7 @@ msgid "Played up to %(unit)s %(number)s"
 msgstr "Played up to %(unit)s %(number)s"
 
 #: app/history_processor.py:173 app/tests/test_history_processor.py:213
-#: templates/admin/silotrack_statistics.html:42
+#: templates/admin/lantern_track_statistics.html:42
 #: templates/events/calendar.html:33
 #: templates/events/components/calendar_list.html:11
 msgid "Today"
@@ -1646,7 +1646,7 @@ msgstr "In Progress"
 msgid "Planning"
 msgstr "Planning"
 
-#: app/models.py:886 templates/admin/silotrack_now_watching.html:48
+#: app/models.py:886 templates/admin/lantern_track_now_watching.html:48
 msgid "Paused"
 msgstr "Paused"
 
@@ -2479,13 +2479,13 @@ msgstr "%(name)s would like to be friends with you. Answer under Friends."
 
 #: friends/services.py:119
 #, python-format
-msgid "%(name)s vil gerne være venner med dig på SiloTrack."
-msgstr "%(name)s would like to be friends with you on SiloTrack."
+msgid "%(name)s vil gerne være venner med dig på Lantern Track."
+msgstr "%(name)s would like to be friends with you on Lantern Track."
 
 #: friends/services.py:140
 #, python-format
-msgid "%(name)s har sagt ja. I er nu venner på SiloTrack."
-msgstr "%(name)s said yes. You are now friends on SiloTrack."
+msgid "%(name)s har sagt ja. I er nu venner på Lantern Track."
+msgstr "%(name)s said yes. You are now friends on Lantern Track."
 
 #: friends/services.py:145
 msgid "I er nu venner"
@@ -2540,8 +2540,8 @@ msgstr "%(first)s and %(count)s others"
 
 #: friends/tasks.py:30
 #, python-format
-msgid "%(name)s vil gerne være venner med dig på SiloTrack"
-msgstr "%(name)s would like to be friends with you on SiloTrack"
+msgid "%(name)s vil gerne være venner med dig på Lantern Track"
+msgstr "%(name)s would like to be friends with you on Lantern Track"
 
 #: friends/tasks.py:35
 msgid "Sig ja, så kan I se hinandens film og serier og anbefale titler"
@@ -2578,8 +2578,8 @@ msgid "%(name)s anbefaler %(title)s"
 msgstr "%(name)s recommends %(title)s"
 
 #: friends/views.py:202
-msgid "Se den på din startside i SiloTrack."
-msgstr "See it on your Home page in SiloTrack."
+msgid "Se den på din startside i Lantern Track."
+msgstr "See it on your Home page in Lantern Track."
 
 #: friends/views.py:278
 msgid "Den liste kan du ikke se."
@@ -2905,8 +2905,8 @@ msgid "Dine venner anbefaler"
 msgstr "Your friends recommend"
 
 #: integrations/silo_collections.py:198
-msgid "Bedst på SiloTrack"
-msgstr "Best on SiloTrack"
+msgid "Bedst på Silo"
+msgstr "Best on Silo"
 
 #: integrations/silo_collections.py:222
 msgid "Jul i Silo"
@@ -2922,15 +2922,15 @@ msgstr "Friday night for the whole family"
 
 #: integrations/silo_collections.py:253
 msgid ""
-"Udvalgt til dig af SiloTrack ud fra det du ser og giver stjerner. Får et"
+"Udvalgt til dig af Lantern Track ud fra det du ser og giver stjerner. Får et"
 " nyt udvalg hver 8. time."
 msgstr ""
-"Picked for you by SiloTrack from what you watch and rate. A new "
+"Picked for you by Lantern Track from what you watch and rate. A new "
 "selection every 8 hours."
 
 #: integrations/silo_collections.py:256
-msgid "Lavet af SiloTrack. Opdateres hver dag."
-msgstr "Made by SiloTrack. Updated every day."
+msgid "Lavet af Lantern Track. Opdateres hver dag."
+msgstr "Made by Lantern Track. Updated every day."
 
 #: integrations/silo_new_for_you.py:48
 msgctxt "genre"
@@ -3260,10 +3260,10 @@ msgstr "Connect Silo first."
 #: integrations/silo_title.py:272
 msgid ""
 "Din Silo-nøgle må ikke lave ønsker endnu. Log ud og ind igen på "
-"SiloTrack med din Silo-adgangskode, så opdateres den."
+"Lantern Track med din Silo-adgangskode, så opdateres den."
 msgstr ""
 "Your Silo key may not make requests yet. Log out and in again on "
-"SiloTrack with your Silo password, and it is updated."
+"Lantern Track with your Silo password, and it is updated."
 
 #: integrations/silo_title.py:276
 #: templates/app/components/silo_title_panel.html:81
@@ -3538,10 +3538,10 @@ msgstr "Using a Reverse Proxy?"
 #: templates/403_csrf.html:23
 #, python-format
 msgid ""
-"If you're accessing SiloTrack through a reverse proxy, you need to set "
+"If you're accessing Lantern Track through a reverse proxy, you need to set "
 "the %(urls_code)s environment variable to your application URL."
 msgstr ""
-"If you're accessing SiloTrack through a reverse proxy, you need to set "
+"If you're accessing Lantern Track through a reverse proxy, you need to set "
 "the %(urls_code)s environment variable to your application URL."
 
 #: templates/403_csrf.html:29
@@ -3648,6 +3648,18 @@ msgid "Søg efter “Silo Media Player” i App Store eller Google Play."
 msgstr "Search for “Silo Media Player” in the App Store or Google Play."
 
 #: templates/account/partials/silo_getting_started.html:26
+msgid "Vil du have en app som en rigtig streamingtjeneste?"
+msgstr "Want a streaming-service-like app?"
+
+#: templates/account/partials/silo_getting_started.html:28
+msgid "Prøv Lantern TV til Android og Android TV som et alternativ til Silo-appen – med personlige rækker, trailere og hurtig søgning."
+msgstr "Try Lantern TV for Android and Android TV as an alternative to the Silo app — with personalized rows, trailers, and fast search."
+
+#: templates/account/partials/silo_getting_started.html:34
+msgid "Hent Lantern TV til Android"
+msgstr "Get Lantern TV for Android"
+
+#: templates/account/partials/silo_getting_started.html:26
 msgid "LG (webOS), Samsung (Tizen) og andre tv"
 msgstr "LG (webOS), Samsung (Tizen) and other TVs"
 
@@ -3660,8 +3672,8 @@ msgid "Jellyfin-appen"
 msgstr "the Jellyfin app"
 
 #: templates/account/partials/silo_getting_started.html:28
-msgid ", som kan forbinde til din Silo-server. Hent den til dit tv:"
-msgstr ", which can connect to your Silo server. Get it for your TV:"
+msgid ", som kan forbinde til Silo. Hent den til dit tv:"
+msgstr ", which can connect to Silo. Get it for your TV:"
 
 #: templates/account/partials/silo_getting_started.html:38
 msgid "Åbn Jellyfin-appen, tilføj en server, og indtast:"
@@ -3841,8 +3853,8 @@ msgid "Bonus til dig"
 msgstr "A bonus for you"
 
 #: templates/account/silo_welcome.html:41
-msgid "Du får også SiloTrack: din egen filmdagbog, klar til brug"
-msgstr "You also get SiloTrack: your own film diary, ready to use"
+msgid "Du får også Lantern Track: din egen filmdagbog, klar til brug"
+msgstr "You also get Lantern Track: your own film diary, ready to use"
 
 #: templates/account/silo_welcome.html:48
 msgid "Dine loginoplysninger"
@@ -3858,10 +3870,10 @@ msgstr "The password you were given by the person who invited you."
 
 #: templates/account/silo_welcome.html:77
 msgid ""
-"De andre profiler i din husstand har også fået en SiloTrack-konto med "
+"De andre profiler i din husstand har også fået en Lantern Track-konto med "
 "samme adgangskode:"
 msgstr ""
-"The other profiles in your household have also got a SiloTrack account "
+"The other profiles in your household have also got a Lantern Track account "
 "with the same password:"
 
 #: templates/account/silo_welcome.html:80
@@ -3873,8 +3885,8 @@ msgid "Du bruger de samme oplysninger i Silo-appen, på"
 msgstr "You use the same details in the Silo app, at"
 
 #: templates/account/silo_welcome.html:88
-msgid "og i SiloTrack"
-msgstr "and in SiloTrack"
+msgid "og i Lantern Track"
+msgstr "and in Lantern Track"
 
 #: templates/account/silo_welcome.html:92
 msgid "oplysningerne ovenfor"
@@ -3885,21 +3897,21 @@ msgid "Den samme som ovenfor."
 msgstr "The same as above."
 
 #: templates/account/silo_welcome.html:100
-msgid "SiloTrack: din egen filmdagbog"
-msgstr "SiloTrack: your own film diary"
+msgid "Lantern Track: din egen filmdagbog"
+msgstr "Lantern Track: your own film diary"
 
 #: templates/account/silo_welcome.html:102
 msgid ""
-"Med din konto får du også SiloTrack. Den er allerede forbundet til Silo,"
+"Med din konto får du også Lantern Track. Den er allerede forbundet til Silo,"
 " så alt, hvad du ser, kommer med af sig selv. Du skal ikke sætte noget op."
 msgstr ""
-"With your account you also get SiloTrack. It is already connected to "
+"With your account you also get Lantern Track. It is already connected to "
 "Silo, so everything you watch is recorded by itself. There is nothing to set"
 " up."
 
 #: templates/account/silo_welcome.html:122
-msgid "Åbn SiloTrack"
-msgstr "Open SiloTrack"
+msgid "Åbn Lantern Track"
+msgstr "Open Lantern Track"
 
 #: templates/account/silo_welcome.html:126
 msgid "Log ind med de samme oplysninger som ovenfor."
@@ -3910,8 +3922,8 @@ msgid "Din konto hedder"
 msgstr "Your account is called"
 
 #: templates/account/silo_welcome.html:128
-msgid ". Log ind med din SiloTrack-adgangskode."
-msgstr ". Log in with your SiloTrack password."
+msgid ". Log ind med din Lantern Track-adgangskode."
+msgstr ". Log in with your Lantern Track password."
 
 #: templates/account/silo_welcome.html:130
 msgid "Tip: læg siden på din hjemmeskærm, så har du den lige ved hånden."
@@ -3941,8 +3953,8 @@ msgstr ""
 "works: log in at"
 
 #: templates/account/silo_welcome_expired.html:16
-msgid "eller på SiloTrack nedenfor."
-msgstr "or on SiloTrack below."
+msgid "eller på Lantern Track nedenfor."
+msgstr "or on Lantern Track below."
 
 #: templates/account/silo_welcome_expired.html:18
 msgid "Har du glemt din adgangskode, så skriv til den, der inviterede dig."
@@ -3951,12 +3963,12 @@ msgstr ""
 
 #: templates/account/silo_welcome_expired.html:19
 #: templates/mail/permissions.html:7
-msgid "Log ind på SiloTrack"
-msgstr "Log in to SiloTrack"
+msgid "Log ind på Lantern Track"
+msgstr "Log in to Lantern Track"
 
 #: templates/admin/base_site.html:33
-msgid "Back to SiloTrack"
-msgstr "Back to SiloTrack"
+msgid "Back to Lantern Track"
+msgstr "Back to Lantern Track"
 
 #: templates/admin/base_site.html:34
 msgid "Change password"
@@ -3966,107 +3978,107 @@ msgstr "Change password"
 msgid "Log out"
 msgstr "Log out"
 
-#: templates/admin/silotrack_health.html:42
+#: templates/admin/lantern_track_health.html:42
 msgid "This page refreshes every 30 seconds."
 msgstr "This page refreshes every 30 seconds."
 
-#: templates/admin/silotrack_health.html:46
+#: templates/admin/lantern_track_health.html:46
 msgid "Background jobs"
 msgstr "Background jobs"
 
-#: templates/admin/silotrack_health.html:48
+#: templates/admin/lantern_track_health.html:48
 msgid "The background worker did not answer."
 msgstr "The background worker did not answer."
 
-#: templates/admin/silotrack_health.html:50
+#: templates/admin/lantern_track_health.html:50
 msgid "Nothing is running."
 msgstr "Nothing is running."
 
-#: templates/admin/silotrack_health.html:56
+#: templates/admin/lantern_track_health.html:56
 msgid "waiting"
 msgstr "waiting"
 
-#: templates/admin/silotrack_health.html:62
+#: templates/admin/lantern_track_health.html:62
 msgid "Memory"
 msgstr "Memory"
 
-#: templates/admin/silotrack_health.html:64
+#: templates/admin/lantern_track_health.html:64
 msgid "Server"
 msgstr ""
 
-#: templates/admin/silotrack_health.html:68
-msgid "SiloTrack itself"
-msgstr "SiloTrack itself"
+#: templates/admin/lantern_track_health.html:68
+msgid "Lantern Track itself"
+msgstr "Lantern Track itself"
 
-#: templates/admin/silotrack_health.html:70
+#: templates/admin/lantern_track_health.html:70
 msgid "Memory figures are not available here."
 msgstr "Memory figures are not available here."
 
-#: templates/admin/silotrack_health.html:74
+#: templates/admin/lantern_track_health.html:74
 msgid "Bridge"
 msgstr "Bridge"
 
-#: templates/admin/silotrack_health.html:76
+#: templates/admin/lantern_track_health.html:76
 msgid "No bridge status address is set."
 msgstr "No bridge status address is set."
 
-#: templates/admin/silotrack_health.html:78
+#: templates/admin/lantern_track_health.html:78
 msgid "The bridge did not answer."
 msgstr "The bridge did not answer."
 
-#: templates/admin/silotrack_health.html:80
+#: templates/admin/lantern_track_health.html:80
 msgid "The bridge is running."
 msgstr "The bridge is running."
 
-#: templates/admin/silotrack_health.html:84
-#: templates/admin/silotrack_health.html:178
-#: templates/admin/silotrack_now_watching.html:84
+#: templates/admin/lantern_track_health.html:84
+#: templates/admin/lantern_track_health.html:178
+#: templates/admin/lantern_track_now_watching.html:84
 msgid "No users are connected to Silo yet."
 msgstr "No users are connected to Silo yet."
 
-#: templates/admin/silotrack_health.html:96
+#: templates/admin/lantern_track_health.html:96
 msgid "Backup"
 msgstr ""
 
-#: templates/admin/silotrack_health.html:99
+#: templates/admin/lantern_track_health.html:99
 #, python-format
 msgid "Last backup %(when)s ago"
 msgstr "Last backup %(when)s ago"
 
-#: templates/admin/silotrack_health.html:102
+#: templates/admin/lantern_track_health.html:102
 msgid "No backup for more than 36 hours. Check the nightly backup task."
 msgstr "No backup for more than 36 hours. Check the nightly backup task."
 
-#: templates/admin/silotrack_health.html:104
-msgid "No backup has been recorded yet."
-msgstr "No backup has been recorded yet."
+#: templates/admin/lantern_track_health.html:104
+msgid "No backup has been recorded yet. The nightly backup runs at 03:40."
+msgstr "No backup has been recorded yet. The nightly backup runs at 03:40."
 
-#: templates/admin/silotrack_health.html:109
+#: templates/admin/lantern_track_health.html:109
 msgid "Suggestions"
 msgstr "Suggestions"
 
-#: templates/admin/silotrack_health.html:111
+#: templates/admin/lantern_track_health.html:111
 #, python-format
 msgid "Catalog: %(posters)s of %(total)s titles looked up with poster"
 msgstr "Catalog: %(posters)s of %(total)s titles looked up with poster"
 
-#: templates/admin/silotrack_health.html:112
+#: templates/admin/lantern_track_health.html:112
 #, python-format
 msgid ""
 "%(waiting)s still waiting for TMDB; only looked-up titles are suggested."
 msgstr ""
 "%(waiting)s still waiting for TMDB; only looked-up titles are suggested."
 
-#: templates/admin/silotrack_health.html:115
+#: templates/admin/lantern_track_health.html:115
 #, python-format
 msgid "Taste model: %(titles)s titles, %(terms)s terms · built %(when)s ago"
 msgstr "Taste model: %(titles)s titles, %(terms)s terms · built %(when)s ago"
 
-#: templates/admin/silotrack_health.html:117
+#: templates/admin/lantern_track_health.html:117
 msgid "The taste model is built on first use."
 msgstr "The taste model is built on first use."
 
-#: templates/admin/silotrack_health.html:120
+#: templates/admin/lantern_track_health.html:120
 #, python-format
 msgid ""
 "Hit rate %(rate)s %% (%(found)s of %(hidden)s hidden favourites in the top "
@@ -4075,7 +4087,7 @@ msgstr ""
 "Hit rate %(rate)s %% (%(found)s of %(hidden)s hidden favourites in the top "
 "50)"
 
-#: templates/admin/silotrack_health.html:122
+#: templates/admin/lantern_track_health.html:122
 #, python-format
 msgid ""
 "%(top500)s in the top 500 · the middle favourite ranks in the top %(median)s"
@@ -4084,7 +4096,7 @@ msgstr ""
 "%(top500)s in the top 500 · the middle favourite ranks in the top %(median)s"
 " %% of the user's suggestions"
 
-#: templates/admin/silotrack_health.html:125
+#: templates/admin/lantern_track_health.html:125
 #, python-format
 msgid ""
 "%(name)s: %(titles)s titles · %(hidden)s hidden, the middle one in the top "
@@ -4093,17 +4105,17 @@ msgstr ""
 "%(name)s: %(titles)s titles · %(hidden)s hidden, the middle one in the top "
 "%(median)s %%"
 
-#: templates/admin/silotrack_health.html:125
+#: templates/admin/lantern_track_health.html:125
 #, python-format
 msgid "%(name)s: %(titles)s titles · %(hidden)s hidden, none could be ranked"
 msgstr "%(name)s: %(titles)s titles · %(hidden)s hidden, none could be ranked"
 
-#: templates/admin/silotrack_health.html:125
+#: templates/admin/lantern_track_health.html:125
 #, python-format
 msgid "%(pool)s to suggest"
 msgstr "%(pool)s to suggest"
 
-#: templates/admin/silotrack_health.html:128
+#: templates/admin/lantern_track_health.html:128
 #, python-format
 msgid ""
 "%(unknown)s hidden favourites have no features yet (not looked up on TMDB), "
@@ -4112,106 +4124,106 @@ msgstr ""
 "%(unknown)s hidden favourites have no features yet (not looked up on TMDB), "
 "so they cannot be found"
 
-#: templates/admin/silotrack_health.html:130
+#: templates/admin/lantern_track_health.html:130
 #, python-format
 msgid "%(users)s users · checked %(when)s ago"
 msgstr "%(users)s users · checked %(when)s ago"
 
-#: templates/admin/silotrack_health.html:132
+#: templates/admin/lantern_track_health.html:132
 msgid "No check yet. It runs every Monday, or press the button."
 msgstr "No check yet. It runs every Monday, or press the button."
 
-#: templates/admin/silotrack_health.html:135
+#: templates/admin/lantern_track_health.html:135
 #, python-format
 msgid "\"Til dig\": %(started)s of %(shown)s shown titles started (%(share)s %%)"
 msgstr "\"Til dig\": %(started)s of %(shown)s shown titles started (%(share)s %%)"
 
-#: templates/admin/silotrack_health.html:137
+#: templates/admin/lantern_track_health.html:137
 msgid "\"Til dig\" rows have not changed yet, so nothing is counted."
 msgstr "\"Til dig\" rows have not changed yet, so nothing is counted."
 
-#: templates/admin/silotrack_health.html:139
+#: templates/admin/lantern_track_health.html:139
 #, python-format
 msgid "%(rows)s \"Til dig\" row in Silo"
 msgid_plural "%(rows)s \"Til dig\" rows in Silo"
 msgstr[0] "%(rows)s \"Til dig\" row in Silo"
 msgstr[1] "%(rows)s \"Til dig\" rows in Silo"
 
-#: templates/admin/silotrack_health.html:141
+#: templates/admin/lantern_track_health.html:141
 msgid "Check suggestions now"
 msgstr "Check suggestions now"
 
-#: templates/admin/silotrack_health.html:147
+#: templates/admin/lantern_track_health.html:147
 msgid "Silo keys"
 msgstr "Silo keys"
 
-#: templates/admin/silotrack_health.html:152
+#: templates/admin/lantern_track_health.html:152
 msgid "Check all keys now"
 msgstr "Check all keys now"
 
-#: templates/admin/silotrack_health.html:154
+#: templates/admin/lantern_track_health.html:154
 msgid "Keys are checked automatically every 6 hours."
 msgstr "Keys are checked automatically every 6 hours."
 
-#: templates/admin/silotrack_health.html:163
+#: templates/admin/lantern_track_health.html:163
 msgid "Missing"
 msgstr "Missing"
 
-#: templates/admin/silotrack_health.html:164
+#: templates/admin/lantern_track_health.html:164
 msgid "Not checked yet"
 msgstr "Not checked yet"
 
-#: templates/admin/silotrack_health.html:201
+#: templates/admin/lantern_track_health.html:201
 #, python-format
 msgid "Users needing attention (%(count)s of %(total)s connected)"
 msgstr "Users needing attention (%(count)s of %(total)s connected)"
 
-#: templates/admin/silotrack_health.html:214
+#: templates/admin/lantern_track_health.html:214
 #, python-format
 msgid "not synced in %(minutes)s minutes"
 msgstr "not synced in %(minutes)s minutes"
 
-#: templates/admin/silotrack_health.html:221
+#: templates/admin/lantern_track_health.html:221
 msgid "Everyone is syncing fine."
 msgstr "Everyone is syncing fine."
 
-#: templates/admin/silotrack_health.html:252
+#: templates/admin/lantern_track_health.html:252
 #, python-format
 msgid "Failed jobs, last %(hours)s hours"
 msgstr "Failed jobs, last %(hours)s hours"
 
-#: templates/admin/silotrack_health.html:270
+#: templates/admin/lantern_track_health.html:270
 msgid "No failed jobs."
 msgstr "No failed jobs."
 
-#: templates/admin/silotrack_now_watching.html:21
+#: templates/admin/lantern_track_now_watching.html:21
 #, python-format
 msgid "%(counter)s user is watching something in Silo right now."
 msgid_plural "%(counter)s users are watching something in Silo right now."
 msgstr[0] "%(counter)s user is watching something in Silo right now."
 msgstr[1] "%(counter)s users are watching something in Silo right now."
 
-#: templates/admin/silotrack_now_watching.html:26
+#: templates/admin/lantern_track_now_watching.html:26
 msgid "This page refreshes every 15 seconds."
 msgstr "This page refreshes every 15 seconds."
 
-#: templates/admin/silotrack_now_watching.html:29
+#: templates/admin/lantern_track_now_watching.html:29
 msgid "The bridge's status page did not answer, so its column is empty."
 msgstr "The bridge's status page did not answer, so its column is empty."
 
-#: templates/admin/silotrack_now_watching.html:48
+#: templates/admin/lantern_track_now_watching.html:48
 msgid "Playing"
 msgstr "Playing"
 
-#: templates/admin/silotrack_now_watching.html:73
+#: templates/admin/lantern_track_now_watching.html:73
 msgid "Could not ask Silo"
 msgstr "Could not ask Silo"
 
-#: templates/admin/silotrack_silo_preset.html:35
+#: templates/admin/lantern_track_silo_preset.html:35
 msgid "Apply to users"
 msgstr "Apply to users"
 
-#: templates/admin/silotrack_silo_preset.html:37
+#: templates/admin/lantern_track_silo_preset.html:37
 msgid ""
 "Applying replaces the profile's own rows on the start screen and every "
 "library page with the preset, and sets its poster badges. It needs to sign "
@@ -4223,37 +4235,37 @@ msgstr ""
 "in to Silo as the user: with a password a welcome link still keeps, or with "
 "one you type in."
 
-#: templates/admin/silotrack_silo_preset.html:45
+#: templates/admin/lantern_track_silo_preset.html:45
 msgid "User"
 msgstr "User"
 
-#: templates/admin/silotrack_silo_preset.html:49
+#: templates/admin/lantern_track_silo_preset.html:49
 msgid "or"
 msgstr "or"
 
-#: templates/admin/silotrack_silo_preset.html:52
-#: templates/admin/silotrack_silo_preset.html:116
+#: templates/admin/lantern_track_silo_preset.html:52
+#: templates/admin/lantern_track_silo_preset.html:116
 msgid "Silo username"
 msgstr "Silo username"
 
-#: templates/admin/silotrack_silo_preset.html:53
-#: templates/admin/silotrack_silo_preset.html:117
+#: templates/admin/lantern_track_silo_preset.html:53
+#: templates/admin/lantern_track_silo_preset.html:117
 msgid "Silo password"
 msgstr "Silo password"
 
-#: templates/admin/silotrack_silo_preset.html:55
+#: templates/admin/lantern_track_silo_preset.html:55
 msgid "Apply to this user"
 msgstr "Apply to this user"
 
-#: templates/admin/silotrack_silo_preset.html:66
+#: templates/admin/lantern_track_silo_preset.html:66
 msgid "Background results"
 msgstr "Background results"
 
-#: templates/admin/silotrack_silo_preset.html:110
+#: templates/admin/lantern_track_silo_preset.html:110
 msgid "Copy collections and poster badges from a Silo profile"
 msgstr "Copy collections and poster badges from a Silo profile"
 
-#: templates/admin/silotrack_silo_preset.html:111
+#: templates/admin/lantern_track_silo_preset.html:111
 msgid ""
 "Takes the collection rows and poster badge settings of the profile you sign "
 "in as, and puts them in the preset."
@@ -4261,81 +4273,81 @@ msgstr ""
 "Takes the collection rows and poster badge settings of the profile you sign "
 "in as, and puts them in the preset."
 
-#: templates/admin/silotrack_silo_preset.html:119
+#: templates/admin/lantern_track_silo_preset.html:119
 #: templates/users/integrations.html:353
 msgid "Copy"
 msgstr "Copy"
 
-#: templates/admin/silotrack_silo_preset.html:124
+#: templates/admin/lantern_track_silo_preset.html:124
 msgid "Preset"
 msgstr "Preset"
 
-#: templates/admin/silotrack_silo_preset.html:130
+#: templates/admin/lantern_track_silo_preset.html:130
 #: templates/lists/components/list_form.html:41
 msgid "Save"
 msgstr "Save"
 
-#: templates/admin/silotrack_silo_preset.html:135
+#: templates/admin/lantern_track_silo_preset.html:135
 msgid "Restore the built-in preset"
 msgstr "Restore the built-in preset"
 
-#: templates/admin/silotrack_statistics.html:22
+#: templates/admin/lantern_track_statistics.html:22
 msgid "accounts"
 msgstr "accounts"
 
-#: templates/admin/silotrack_statistics.html:22
+#: templates/admin/lantern_track_statistics.html:22
 msgid "connected to Silo"
 msgstr "connected to Silo"
 
-#: templates/admin/silotrack_statistics.html:23
+#: templates/admin/lantern_track_statistics.html:23
 #, python-format
 msgid "watched something in the last %(days)s days"
 msgstr "watched something in the last %(days)s days"
 
-#: templates/admin/silotrack_statistics.html:24
+#: templates/admin/lantern_track_statistics.html:24
 msgid "movies watched"
 msgstr "movies watched"
 
-#: templates/admin/silotrack_statistics.html:25
+#: templates/admin/lantern_track_statistics.html:25
 msgid "episodes watched"
 msgstr "episodes watched"
 
-#: templates/admin/silotrack_statistics.html:29
+#: templates/admin/lantern_track_statistics.html:29
 #, python-format
 msgid "Movies and episodes watched per day, last %(days)s days"
 msgstr "Movies and episodes watched per day, last %(days)s days"
 
-#: templates/admin/silotrack_statistics.html:87
+#: templates/admin/lantern_track_statistics.html:87
 msgid "Most watched movies"
 msgstr "Most watched movies"
 
-#: templates/admin/silotrack_statistics.html:91
-#: templates/admin/silotrack_statistics.html:114
+#: templates/admin/lantern_track_statistics.html:91
+#: templates/admin/lantern_track_statistics.html:114
 #: templates/app/create_entry.html:134 templates/app/media_list.html:150
 #: templates/lists/list_detail.html:16 users/models.py:36 users/models.py:43
 #: users/models.py:87
 msgid "Title"
 msgstr "Title"
 
-#: templates/admin/silotrack_statistics.html:92
-#: templates/admin/silotrack_statistics.html:115
+#: templates/admin/lantern_track_statistics.html:92
+#: templates/admin/lantern_track_statistics.html:115
 msgid "Viewers"
 msgstr "Viewers"
 
-#: templates/admin/silotrack_statistics.html:93
+#: templates/admin/lantern_track_statistics.html:93
 msgid "Watches"
 msgstr "Watches"
 
-#: templates/admin/silotrack_statistics.html:104
-#: templates/admin/silotrack_statistics.html:127
+#: templates/admin/lantern_track_statistics.html:104
+#: templates/admin/lantern_track_statistics.html:127
 msgid "Nothing watched yet."
 msgstr "Nothing watched yet."
 
-#: templates/admin/silotrack_statistics.html:110
+#: templates/admin/lantern_track_statistics.html:110
 msgid "Most watched series"
 msgstr "Most watched series"
 
-#: templates/admin/silotrack_statistics.html:116
+#: templates/admin/lantern_track_statistics.html:116
 #: templates/app/components/media_section_tabs.html:44
 #: templates/app/media_details.html:611
 msgid "Episodes"
@@ -4527,10 +4539,10 @@ msgstr "Hidden gems"
 
 #: templates/app/components/discover_gems.html:5
 msgid ""
-"Højt bedømt, i din Silo, og næsten ingen på SiloTrack har set dem. Nye hver "
+"Højt bedømt, i din Silo, og næsten ingen på Silo har set dem. Nye hver "
 "dag."
 msgstr ""
-"Highly rated, in your Silo, and hardly anyone on SiloTrack has watched them. "
+"Highly rated, in your Silo, and hardly anyone on Silo has watched them. "
 "New ones every day."
 
 #: templates/app/components/discover_hidden.html:4
@@ -4856,8 +4868,8 @@ msgid "Ikke i Silo endnu. Send et ønske."
 msgstr "Not in Silo yet. Send a request."
 
 #: templates/app/components/discover_top.html:6
-msgid "SiloTracks toppliste"
-msgstr "SiloTrack's top list"
+msgid "Silos toppliste"
+msgstr "Silo's top list"
 
 #: templates/app/components/discover_top.html:7
 msgid ""
@@ -5136,8 +5148,8 @@ msgid "Sæson %(season)s"
 msgstr "Season %(season)s"
 
 #: templates/app/components/home_popular.html:5
-msgid "Populært på SiloTrack denne uge"
-msgstr "Popular on SiloTrack this week"
+msgid "Populært på Silo denne uge"
+msgstr "Popular on Silo this week"
 
 #: templates/app/components/home_popular.html:18
 #, python-format
@@ -5228,8 +5240,8 @@ msgid "Kommende afsnit"
 msgstr "Upcoming episodes"
 
 #: templates/app/components/install_prompt.html:12
-msgid "Få SiloTrack som app"
-msgstr "Get SiloTrack as an app"
+msgid "Få Lantern Track som app"
+msgstr "Get Lantern Track as an app"
 
 #: templates/app/components/install_prompt.html:15
 msgid "Læg den på din hjemmeskærm, så åbner den med ét tryk, i fuld skærm."
@@ -5257,8 +5269,8 @@ msgstr "Add to Home Screen"
 
 #: templates/app/components/install_prompt.html:24
 #: templates/app/components/install_prompt.html:30
-msgid ". Så åbner SiloTrack som en app, med ét tryk."
-msgstr ". Then SiloTrack opens like an app, with one tap."
+msgid ". Så åbner Lantern Track som en app, med ét tryk."
+msgstr ". Then Lantern Track opens like an app, with one tap."
 
 #: templates/app/components/install_prompt.html:29
 msgid "Åbn browserens menu"
@@ -5431,18 +5443,18 @@ msgstr "Season %(season)s, episode %(episode)s"
 
 #: templates/app/components/silo_rows_toggle.html:5
 #: templates/app/components/silo_rows_toggle.html:11
-msgid "SiloTracks rækker i Silo"
-msgstr "SiloTrack's rows in Silo"
+msgid "Silos rækker i Silo"
+msgstr "Lantern Track's rows in Silo"
 
 #: templates/app/components/silo_rows_toggle.html:6
 msgid ""
-"Fire rækker på din Silo-startskærm, som SiloTrack fylder hver dag: Fordi"
-" du så …, Dine venner anbefaler, en række til årstiden og Bedst på SiloTrack."
+"Fire rækker på din Silo-startskærm, som Lantern Track fylder hver dag: Fordi"
+" du så …, Dine venner anbefaler, en række til årstiden og Bedst på Silo."
 " Fjerner du en af dem i Silo, bliver den væk."
 msgstr ""
-"Four rows on your Silo start screen that SiloTrack fills every day: "
+"Four rows on your Silo start screen that Lantern Track fills every day: "
 "Because you watched …, Your friends recommend, a seasonal row and Best on "
-"SiloTrack. Remove one in Silo and it stays gone."
+"Silo. Remove one in Silo and it stays gone."
 
 #: templates/app/components/silo_title_panel.html:6
 msgid "I Silo"
@@ -5525,11 +5537,11 @@ msgstr "Could not ask Silo about the title right now."
 
 #: templates/app/components/silo_title_panel.html:66
 msgid ""
-"Vil du ønske titlen? Log ud og ind igen på SiloTrack med din Silo-"
-"adgangskode, så må SiloTrack lave ønsker for dig."
+"Vil du ønske titlen? Log ud og ind igen på Lantern Track med din Silo-"
+"adgangskode, så må Lantern Track lave ønsker for dig."
 msgstr ""
-"Want to request the title? Log out and in again on SiloTrack with your "
-"Silo password, and SiloTrack may make requests for you."
+"Want to request the title? Log out and in again on Lantern Track with your "
+"Silo password, and Lantern Track may make requests for you."
 
 #: templates/app/components/silo_title_panel.html:68
 msgid "Ønsket af dig"
@@ -5558,8 +5570,8 @@ msgstr "Statistics"
 
 #: templates/app/components/stats_tabs.html:7 templates/app/wrapped.html:44
 #: templates/app/wrapped.html:157
-msgid "SiloTrack Wrapped"
-msgstr "SiloTrack Wrapped"
+msgid "Lantern Track Wrapped"
+msgstr "Lantern Track Wrapped"
 
 #: templates/app/components/title_discovery.html:20
 #, python-format
@@ -5815,11 +5827,11 @@ msgstr "Profiles in your household"
 #: templates/app/getting_started.html:44
 msgid ""
 "Har din Silo-konto flere profiler, fx til en partner eller børnene, kan de "
-"hver få deres egen SiloTrack-konto med deres egen historik. Kontoen får "
+"hver få deres egen Lantern Track-konto med deres egen historik. Kontoen får "
 "profilens navn (fx"
 msgstr ""
 "If your Silo account has more profiles, for example for a partner or the "
-"children, they can each get their own SiloTrack account with their own "
+"children, they can each get their own Lantern Track account with their own "
 "history. The account gets the profile's name (for example"
 
 #: templates/app/getting_started.html:44
@@ -5845,13 +5857,13 @@ msgstr "Reset your Silo start screen"
 
 #: templates/app/getting_started.html:63
 msgid ""
-"Giver din Silo-profil SiloTracks startskærm igen: rækkerne i en god "
+"Giver din Silo-profil Lantern Tracks startskærm igen: rækkerne i en god "
 "rækkefølge (fortsæt med at se, huskeliste, Dansk, det andre ser lige nu, nye"
 " sæsoner og meget mere), de samme rækker på bibliotekssiderne og plakater "
 "med opløsning, sprog og bedømmelse. Dine egne ændringer af rækkerne bliver "
 "erstattet."
 msgstr ""
-"Gives your Silo profile SiloTrack's start screen again: the rows in a good "
+"Gives your Silo profile Lantern Track's start screen again: the rows in a good "
 "order (continue watching, watchlist, Danish, what others are watching now, "
 "new seasons and much more), the same rows on the library pages, and posters "
 "with resolution, language and rating. Your own changes to the rows are "
@@ -5859,10 +5871,10 @@ msgstr ""
 
 #: templates/app/getting_started.html:64
 msgid ""
-"Rækkerne får navne på det sprog, SiloTrack viser for dig. Har du skiftet"
+"Rækkerne får navne på det sprog, Lantern Track viser for dig. Har du skiftet"
 " sprog, så nulstil her for at få navnene på det nye sprog."
 msgstr ""
-"The rows are named in the language SiloTrack shows you. If you changed "
+"The rows are named in the language Lantern Track shows you. If you changed "
 "language, reset here to get the names in the new language."
 
 #: templates/app/getting_started.html:72
@@ -6295,10 +6307,10 @@ msgstr "Mark all as read"
 #: templates/app/silo_notifications.html:27
 msgid ""
 "Din Silo-nøgle må ikke læse beskeder endnu. Log ud og ind igen på "
-"SiloTrack med din Silo-adgangskode, så opdateres den automatisk."
+"Lantern Track med din Silo-adgangskode, så opdateres den automatisk."
 msgstr ""
 "Your Silo key may not read messages yet. Log out and in again on "
-"SiloTrack with your Silo password, and it is updated automatically."
+"Lantern Track with your Silo password, and it is updated automatically."
 
 #: templates/app/silo_notifications.html:50
 msgid "Ingen beskeder endnu."
@@ -6331,11 +6343,11 @@ msgstr "on its page."
 
 #: templates/app/silo_requests.html:21
 msgid ""
-"Din Silo-nøgle må ikke se ønsker endnu. Log ud og ind igen på SiloTrack "
+"Din Silo-nøgle må ikke se ønsker endnu. Log ud og ind igen på Lantern Track "
 "med din Silo-adgangskode, så opdateres den automatisk."
 msgstr ""
 "Your Silo key may not see requests yet. Log out and in again on "
-"SiloTrack with your Silo password, and it is updated automatically."
+"Lantern Track with your Silo password, and it is updated automatically."
 
 #: templates/app/silo_requests.html:32
 msgctxt "one film"
@@ -6522,8 +6534,8 @@ msgstr "Mixed"
 
 #: templates/app/wrapped.html:8
 #, python-format
-msgid "SiloTrack Wrapped %(year)s - %(APP_NAME)s"
-msgstr "SiloTrack Wrapped %(year)s - %(APP_NAME)s"
+msgid "Lantern Track Wrapped %(year)s - %(APP_NAME)s"
+msgstr "Lantern Track Wrapped %(year)s - %(APP_NAME)s"
 
 #: templates/app/wrapped.html:48
 #, python-format
@@ -6643,8 +6655,8 @@ msgid "Året startede med"
 msgstr "The year started with"
 
 #: templates/app/wrapped.html:145
-msgid "Dig og SiloTrack"
-msgstr "You and SiloTrack"
+msgid "Dig og Lantern Track"
+msgstr "You and Silo"
 
 #: templates/app/wrapped.html:146
 #, python-format
@@ -6653,8 +6665,8 @@ msgstr "Top %(top_percent)s%%"
 
 #: templates/app/wrapped.html:147
 #, python-format
-msgid "Du har set mere end %(percentile)s%% af SiloTracks brugere"
-msgstr "You have watched more than %(percentile)s%% of SiloTrack's users"
+msgid "Du har set mere end %(percentile)s%% af Silos brugere"
+msgstr "You have watched more than %(percentile)s%% of Silo's users"
 
 #: templates/app/wrapped.html:153
 msgid "Del dit år"
@@ -6779,8 +6791,8 @@ msgstr "The list is empty."
 
 #: templates/friends/friend_page.html:17
 #, python-format
-msgid "%(username)s · din ven på SiloTrack"
-msgstr "%(username)s · your friend on SiloTrack"
+msgid "%(username)s · din ven på Lantern Track"
+msgstr "%(username)s · your friend on Lantern Track"
 
 #: templates/friends/friend_page.html:19
 #, python-format
@@ -6896,10 +6908,10 @@ msgstr "Friends - %(APP_NAME)s"
 
 #: templates/friends/friends.html:15
 msgid ""
-"Find andre på SiloTrack og bliv venner. Venner kan se, hvad den anden ser og "
+"Find andre på Silo og bliv venner. Venner kan se, hvad den anden ser og "
 "giver høje karakterer, anbefale titler til hinanden og lave lister sammen."
 msgstr ""
-"Find others on SiloTrack and become friends. Friends can see what the other "
+"Find others on Silo and become friends. Friends can see what the other "
 "watches and rates highly, recommend titles to each other and make lists "
 "together."
 
@@ -7147,16 +7159,16 @@ msgid "Browse Media"
 msgstr "Browse Media"
 
 #: templates/mail/base.html:22
-msgid "Du får denne mail, fordi du har en konto på serveren."
-msgstr "You get this mail because you have an account on the server."
+msgid "Du får denne mail, fordi du har en konto på Silo."
+msgstr "You get this mail because you have an account on Silo."
 
 #: templates/mail/base.html:23
 msgid "Stop ugens overblik"
 msgstr "Stop the weekly overview"
 
 #: templates/mail/digest.html:5
-msgid "Din uge på SiloTrack"
-msgstr "Your week on SiloTrack"
+msgid "Din uge på Silo"
+msgstr "Your week on Silo"
 
 #: templates/mail/digest.html:10
 msgid "Nu er den her"
@@ -7164,8 +7176,8 @@ msgstr "It's here"
 
 #: templates/mail/digest.html:11
 #, python-format
-msgid "SiloTrack Wrapped %(year)s"
-msgstr "SiloTrack Wrapped %(year)s"
+msgid "Lantern Track Wrapped %(year)s"
+msgstr "Lantern Track Wrapped %(year)s"
 
 #: templates/mail/digest.html:12
 msgid ""
@@ -7232,8 +7244,8 @@ msgid "Tilføjet i ugen og valgt ud fra det, du plejer at se."
 msgstr "Added this week and picked from what you usually watch."
 
 #: templates/mail/digest.html:103
-msgid "Populært på SiloTrack"
-msgstr "Popular on SiloTrack"
+msgid "Populært på Silo"
+msgstr "Popular on Silo"
 
 #: templates/mail/digest.html:108
 #, python-format
@@ -7241,8 +7253,8 @@ msgid "set af %(viewers)s"
 msgstr "watched by %(viewers)s"
 
 #: templates/mail/digest.html:116
-msgid "Vidste du, at du kan se dette i SiloTrack?"
-msgstr "Did you know you can see this in SiloTrack?"
+msgid "Vidste du, at du kan se dette i Lantern Track?"
+msgstr "Did you know you can see this in Lantern Track?"
 
 #: templates/mail/digest.html:117
 msgid "Prøv det"
@@ -7260,9 +7272,9 @@ msgstr "%(name)s would like to be friends with you"
 #: templates/mail/friend_request.html:5
 #, python-format
 msgid ""
-"Hej %(username)s. %(name)s har sendt dig en venneanmodning på SiloTrack."
+"Hej %(username)s. %(name)s har sendt dig en venneanmodning på Lantern Track."
 msgstr ""
-"Hi %(username)s. %(name)s has sent you a friend request on SiloTrack."
+"Hi %(username)s. %(name)s has sent you a friend request on Lantern Track."
 
 #: templates/mail/friend_request.html:6
 msgid ""
@@ -7289,10 +7301,10 @@ msgstr "Your password has changed"
 
 #: templates/mail/password.html:5
 msgid ""
-"Du har fået en ny adgangskode til din konto. Den virker både i Silo og på "
-"SiloTrack. Du finder den på din velkomstside sammen med hjælp til apps."
+"Du har fået en ny adgangskode til Silo. Den virker både i Silo og på "
+"Lantern Track. Du finder den på din velkomstside sammen med hjælp til apps."
 msgstr ""
-"You have a new password for SiloTrack. It works in Silo and on SiloTrack."
+"You have a new password for Silo. It works in Silo and on Lantern Track."
 " You'll find it on your welcome page, with help for the apps."
 
 #: templates/mail/password.html:6
@@ -7317,34 +7329,34 @@ msgid "Virker knappen ikke? Kopiér dette link:"
 msgstr "Button not working? Copy this link:"
 
 #: templates/mail/permissions.html:4
-msgid "Log ind på SiloTrack for at rette din forbindelse"
-msgstr "Log in to SiloTrack to fix your connection"
+msgid "Log ind på Lantern Track for at rette din forbindelse"
+msgstr "Log in to Lantern Track to fix your connection"
 
 #: templates/mail/permissions.html:5
 #, python-format
 msgid ""
-"Hej %(username)s. Din forbindelse mellem Silo og SiloTrack mangler nogle"
+"Hej %(username)s. Din forbindelse mellem Silo og Lantern Track mangler nogle"
 " rettigheder, så %(missing)s ikke virker for dig lige nu."
 msgstr ""
-"Hi %(username)s. Your connection between Silo and SiloTrack is missing "
+"Hi %(username)s. Your connection between Silo and Lantern Track is missing "
 "some permissions, so %(missing)s right now."
 
 #: templates/mail/permissions.html:5
 #, python-format
 msgid ""
-"Hej %(username)s. Din forbindelse mellem Silo og SiloTrack mangler nogle"
-" rettigheder, så dele af SiloTrack ikke virker for dig lige nu."
+"Hej %(username)s. Din forbindelse mellem Silo og Lantern Track mangler nogle"
+" rettigheder, så dele af Lantern Track ikke virker for dig lige nu."
 msgstr ""
-"Hi %(username)s. Your connection between Silo and SiloTrack is missing "
-"some permissions, so parts of SiloTrack don't work for you right now."
+"Hi %(username)s. Your connection between Silo and Lantern Track is missing "
+"some permissions, so parts of Lantern Track don't work for you right now."
 
 #: templates/mail/permissions.html:6
 msgid ""
-"Det er nemt at løse: log ind på SiloTrack med din Silo-adgangskode, så "
-"laver SiloTrack en ny forbindelse med det hele af sig selv."
+"Det er nemt at løse: log ind på Lantern Track med din Silo-adgangskode, så "
+"laver Lantern Track en ny forbindelse med det hele af sig selv."
 msgstr ""
-"It's easy to fix: log in to SiloTrack with your Silo password, and "
-"SiloTrack makes a new connection with everything by itself."
+"It's easy to fix: log in to Lantern Track with your Silo password, and "
+"Lantern Track makes a new connection with everything by itself."
 
 #: templates/mail/permissions.html:8
 #, python-format
@@ -7364,8 +7376,8 @@ msgid "Du får ikke flere ugentlige overblik"
 msgstr "You won't get any more weekly overviews"
 
 #: templates/mail/unsubscribed.html:9
-msgid "Du kan slå det til igen under Indstillinger på SiloTrack."
-msgstr "You can turn it on again under Settings on SiloTrack."
+msgid "Du kan slå det til igen under Indstillinger på Lantern Track."
+msgstr "You can turn it on again under Settings on Lantern Track."
 
 #: templates/mail/unsubscribed.html:10
 msgid "Stop ugens overblik?"
@@ -7399,8 +7411,8 @@ msgstr ""
 "The link works until %(expires)s. After that you'll find the help under"
 
 #: templates/mail/welcome.html:8
-msgid "på SiloTrack."
-msgstr "on SiloTrack."
+msgid "på Lantern Track."
+msgstr "on Lantern Track."
 
 #: templates/socialaccount/connections.html:7
 #: templates/socialaccount/connections.html:11
@@ -7628,29 +7640,29 @@ msgstr "Notifications on your phone"
 
 #: templates/users/components/push_panel.html:11
 msgid ""
-"På iPhone og iPad virker notifikationer kun i appen. Læg SiloTrack på "
+"På iPhone og iPad virker notifikationer kun i appen. Læg Lantern Track på "
 "hjemmeskærmen (Del → Føj til hjemmeskærm), åbn den derfra, og slå dem til "
 "her."
 msgstr ""
-"On iPhone and iPad, notifications only work in the app. Add SiloTrack to"
+"On iPhone and iPad, notifications only work in the app. Add Lantern Track to"
 " your home screen (Share → Add to Home Screen), open it from there, and turn"
 " them on here."
 
 #: templates/users/components/push_panel.html:14
-msgid "Denne browser kan ikke vise notifikationer fra SiloTrack."
-msgstr "This browser can't show notifications from SiloTrack."
+msgid "Denne browser kan ikke vise notifikationer fra Lantern Track."
+msgstr "This browser can't show notifications from Lantern Track."
 
 #: templates/users/components/push_panel.html:17
 msgid ""
-"Notifikationer er blokeret for SiloTrack på denne enhed. Tillad dem i "
+"Notifikationer er blokeret for Lantern Track på denne enhed. Tillad dem i "
 "telefonens eller browserens indstillinger, og kom tilbage hertil."
 msgstr ""
-"Notifications are blocked for SiloTrack on this device. Allow them in "
+"Notifications are blocked for Lantern Track on this device. Allow them in "
 "your phone's or browser's settings, and come back here."
 
 #: templates/users/components/push_panel.html:21
-msgid "Få besked på denne enhed, også når SiloTrack ikke er åben."
-msgstr "Get notified on this device, even when SiloTrack isn't open."
+msgid "Få besked på denne enhed, også når Lantern Track ikke er åben."
+msgstr "Get notified on this device, even when Lantern Track isn't open."
 
 #: templates/users/components/push_panel.html:22
 msgid "Slå til på denne enhed"
@@ -8274,9 +8286,9 @@ msgid "Ugens overblik på mail"
 msgstr "Weekly overview by mail"
 
 #: templates/users/notifications.html:87
-msgid "Hver mandag: hvad du så i ugen, og nyt på SiloTrack."
+msgid "Hver mandag: hvad du så i ugen, og nyt på Lantern Track."
 msgstr ""
-"Every Monday: what you watched that week, and what's new on SiloTrack."
+"Every Monday: what you watched that week, and what's new on Lantern Track."
 
 #: templates/users/notifications.html:88
 msgid "Tilføj din e-mail"
@@ -8656,8 +8668,8 @@ msgid "Kom i gang-siden har de rigtige apps til dit tv og din telefon."
 msgstr "The Getting started page has the right apps for your TV and phone."
 
 #: users/mail_jobs.py:72
-msgid "Log ind på SiloTrack for at rette din Silo-forbindelse"
-msgstr "Log in to SiloTrack to fix your Silo connection"
+msgid "Log ind på Lantern Track for at rette din Silo-forbindelse"
+msgstr "Log in to Lantern Track to fix your Silo connection"
 
 #: users/mail_jobs.py:77
 msgid "din historik ikke bliver gemt"
@@ -8677,13 +8689,13 @@ msgid "%(count)s afsnit og film i ugen"
 msgstr "%(count)s episodes and films this week"
 
 #: users/mail_jobs.py:259
-msgid "Se hvad de andre på SiloTrack så"
-msgstr "See what others on SiloTrack watched"
+msgid "Se hvad de andre på Silo så"
+msgstr "See what others on Silo watched"
 
 #: users/mail_jobs.py:271
 #, python-format
-msgid "Din uge på SiloTrack: %(start)s–%(end)s"
-msgstr "Your week on SiloTrack: %(start)s–%(end)s"
+msgid "Din uge på Silo: %(start)s–%(end)s"
+msgstr "Your week on Silo: %(start)s–%(end)s"
 
 #: users/mail_jobs.py:272
 msgctxt "digest start date"
@@ -8865,10 +8877,10 @@ msgstr "What is Silo?"
 
 #: users/silo_onboarding.py:45
 msgid ""
-"Silo er den medieserver, din server kører på. Den samler film og serier i ét "
+"Silo er den medieserver, Silo kører på. Den samler film og serier i ét "
 "bibliotek, som du kan se fra din telefon, dit tv og din computer."
 msgstr ""
-"Silo is the media server your server runs on. It gathers films and series in "
+"Silo is the media server Silo runs on. It gathers films and series in "
 "one library, which you can watch from your phone, your TV and your computer."
 
 #: users/silo_onboarding.py:50
@@ -8900,16 +8912,16 @@ msgstr ""
 "household, so each gets their own history, home screen and watchlist."
 
 #: users/silo_onboarding.py:66
-msgid "Hvad gør SiloTrack?"
-msgstr "What does SiloTrack do?"
+msgid "Hvad gør Lantern Track?"
+msgstr "What does Lantern Track do?"
 
 #: users/silo_onboarding.py:68
 msgid ""
-"SiloTrack følger med i, hvad du ser i Silo, og registrerer det inden for"
+"Lantern Track følger med i, hvad du ser i Silo, og registrerer det inden for"
 " cirka et minut. Du kan se din historik, statistik og bedømmelser, og du har"
 " en kopi af det hele, hvis noget ændres på serveren."
 msgstr ""
-"SiloTrack follows what you watch in Silo and records it within about a "
+"Lantern Track follows what you watch in Silo and records it within about a "
 "minute. You can see your history, statistics and ratings, and you have a "
 "copy of it all if something changes on the server."
 
@@ -8919,11 +8931,11 @@ msgstr "Can I change my password?"
 
 #: users/silo_onboarding.py:76
 msgid ""
-"Ja, i Silos indstillinger. Næste gang du logger ind på SiloTrack med den"
-" nye adgangskode, skifter SiloTrack automatisk til den."
+"Ja, i Silos indstillinger. Næste gang du logger ind på Lantern Track med den"
+" nye adgangskode, skifter Lantern Track automatisk til den."
 msgstr ""
-"Yes, in Silo's settings. The next time you log in to SiloTrack with the "
-"new password, SiloTrack switches to it automatically."
+"Yes, in Silo's settings. The next time you log in to Lantern Track with the "
+"new password, Lantern Track switches to it automatically."
 
 #: users/silo_onboarding.py:81
 msgid "Hvad gør jeg, hvis noget ikke virker?"
@@ -8944,25 +8956,25 @@ msgstr ""
 
 #: users/silo_onboarding.py:199
 #, python-format
-msgid "%(username)s already uses SiloTrack with a working Silo key."
-msgstr "%(username)s already uses SiloTrack with a working Silo key."
+msgid "%(username)s already uses Lantern Track with a working Silo key."
+msgstr "%(username)s already uses Lantern Track with a working Silo key."
 
 #: users/silo_onboarding.py:217
 #, python-format
 msgid ""
-"Created the SiloTrack account %(username)s with the same password as in "
+"Created the Lantern Track account %(username)s with the same password as in "
 "Silo."
 msgstr ""
-"Created the SiloTrack account %(username)s with the same password as in "
+"Created the Lantern Track account %(username)s with the same password as in "
 "Silo."
 
 #: users/silo_onboarding.py:225
 #, python-format
 msgid ""
-"%(username)s already had a SiloTrack account; it is now connected to "
+"%(username)s already had a Lantern Track account; it is now connected to "
 "Silo. Its password is unchanged."
 msgstr ""
-"%(username)s already had a SiloTrack account; it is now connected to "
+"%(username)s already had a Lantern Track account; it is now connected to "
 "Silo. Its password is unchanged."
 
 #: users/silo_onboarding.py:256
@@ -9003,10 +9015,10 @@ msgstr "Your Silo account has no other profiles."
 #: users/silo_onboarding.py:681
 #, python-format
 msgid ""
-"%(profile)s har fået en SiloTrack-konto: brugernavn %(username)s, samme "
+"%(profile)s har fået en Lantern Track-konto: brugernavn %(username)s, samme "
 "adgangskode som din."
 msgstr ""
-"%(profile)s has got a SiloTrack account: username %(username)s, the same"
+"%(profile)s has got a Lantern Track account: username %(username)s, the same"
 " password as yours."
 
 #: users/silo_onboarding.py:689
@@ -9047,8 +9059,8 @@ msgstr ""
 "See when there are new episodes of your series, and what's coming soon."
 
 #: users/silo_onboarding.py:844
-msgid "Statistik og SiloTrack Wrapped"
-msgstr "Statistics and SiloTrack Wrapped"
+msgid "Statistik og Lantern Track Wrapped"
+msgstr "Statistics and Lantern Track Wrapped"
 
 #: users/silo_onboarding.py:845
 msgid "Hvor meget du har set, dine favoritter og dit år i film og serier."
@@ -9061,8 +9073,8 @@ msgid "Ønsk film og serier"
 msgstr "Request films and series"
 
 #: users/silo_onboarding.py:847
-msgid "Bed om titler, serveren ikke har endnu, og følg dine ønsker."
-msgstr "Ask for titles the server doesn't have yet, and follow your requests."
+msgid "Bed om titler, Silo ikke har endnu, og følg dine ønsker."
+msgstr "Ask for titles Silo doesn't have yet, and follow your requests."
 
 #: users/silo_onboarding.py:849
 msgid "Hvad du så, hvad der er populært, og nyt til dig. Kan slås fra."
@@ -10002,15 +10014,15 @@ msgid "%(tag)s, som du ofte ser"
 msgstr "%(tag)s, which you often watch"
 
 msgid ""
-"Udvalgt til dig af SiloTrack ud fra det du ser og giver stjerner. Får et"
+"Udvalgt til dig af Lantern Track ud fra det du ser og giver stjerner. Får et"
 " nyt udvalg hver time."
 msgstr ""
-"Picked for you by SiloTrack from what you watch and rate. A new "
+"Picked for you by Lantern Track from what you watch and rate. A new "
 "selection every hour."
 
-msgid "Lavet af SiloTrack ud fra Opdag. Skifter med Opdag hver time."
+msgid "Lavet af Lantern Track ud fra Opdag. Skifter med Opdag hver time."
 msgstr ""
-"Made by SiloTrack from Discover. Changes with Discover every hour."
+"Made by Lantern Track from Discover. Changes with Discover every hour."
 
 msgid "Hyggelige film til fredag"
 msgstr "Cosy films for Friday"
@@ -10088,8 +10100,8 @@ msgstr ""
 msgid "Vidste du, at Silo også har lydbøger og e-bøger?"
 msgstr "Did you know Silo also has audiobooks and e-books?"
 
-msgid "Hej %(name)s. SiloBooks er SiloTracks app til lydbøger og e-bøger, og du logger ind med det samme login som i Silo."
-msgstr "Hi %(name)s. SiloBooks is SiloTrack's app for audiobooks and e-books, and you sign in with the same login as in Silo."
+msgid "Hej %(name)s. Lantern Books er Silos app til lydbøger og e-bøger, og du logger ind med det samme login som i Silo."
+msgstr "Hi %(name)s. Lantern Books is Silo's app for audiobooks and e-books, and you sign in with the same login as in Silo."
 
 msgid "Lyt til lydbøger og læs e-bøger fra Silos bibliotek."
 msgstr "Listen to audiobooks and read e-books from Silo's library."
@@ -10100,8 +10112,8 @@ msgstr "Download them to your phone, so they work offline too."
 msgid "Skift mellem e-bog og lydbog samme sted i bogen."
 msgstr "Switch between e-book and audiobook at the same place in the book."
 
-msgid "Åbn SiloBooks"
-msgstr "Open SiloBooks"
+msgid "Åbn Lantern Books"
+msgstr "Open Lantern Books"
 
 msgid "Lydbøger og e-bøger:"
 msgstr "Audiobooks and e-books:"
@@ -10112,24 +10124,24 @@ msgstr "has Silo's audiobooks and e-books, offline too. You sign in with the sam
 msgid "Silo har også lydbøger og e-bøger"
 msgstr "Silo also has audiobooks and e-books"
 
-msgid "SiloBooks har Silos lydbøger og e-bøger, også uden net, og du logger ind med det samme login."
-msgstr "SiloBooks has Silo's audiobooks and e-books, offline too, and you sign in with the same login."
+msgid "Lantern Books har Silos lydbøger og e-bøger, også uden net, og du logger ind med det samme login."
+msgstr "Lantern Books has Silo's audiobooks and e-books, offline too, and you sign in with the same login."
 
-msgid "Åbn SiloBooks →"
-msgstr "Open SiloBooks →"
+msgid "Åbn Lantern Books →"
+msgstr "Open Lantern Books →"
 
-# SiloBooks on SiloTrack
+# Lantern Books on Lantern Track
 msgid "Bogen bag"
 msgstr "The book behind it"
 
-msgid "Lydbog og e-bog i SiloBooks"
-msgstr "Audiobook and e-book in SiloBooks"
+msgid "Lydbog og e-bog i Lantern Books"
+msgstr "Audiobook and e-book in Lantern Books"
 
-msgid "Lydbog i SiloBooks"
-msgstr "Audiobook in SiloBooks"
+msgid "Lydbog i Lantern Books"
+msgstr "Audiobook in Lantern Books"
 
-msgid "E-bog i SiloBooks"
-msgstr "E-book in SiloBooks"
+msgid "E-bog i Lantern Books"
+msgstr "E-book in Lantern Books"
 
 msgid "Lyt bogen først"
 msgstr "Listen to the book first"
@@ -10140,11 +10152,11 @@ msgstr "Read the book first"
 msgid "Lyt eller læs"
 msgstr "Listen or read"
 
-msgid "Læs i SiloBooks"
-msgstr "Read in SiloBooks"
+msgid "Læs i Lantern Books"
+msgstr "Read in Lantern Books"
 
-msgid "Bøger i SiloBooks, valgt ud fra det, du ser."
-msgstr "Books in SiloBooks, picked from what you watch."
+msgid "Bøger i Lantern Books, valgt ud fra det, du ser."
+msgstr "Books in Lantern Books, picked from what you watch."
 
 msgid "Dit år i bøger"
 msgstr "Your year in books"
@@ -10160,17 +10172,17 @@ msgstr "%(hours)s hours of reading"
 msgid "Årets forfatter:"
 msgstr "Author of the year:"
 
-msgid "I SiloBooks"
-msgstr "In SiloBooks"
+msgid "I Lantern Books"
+msgstr "In Lantern Books"
 
-msgid "Bøger: lyt og læs i SiloBooks"
-msgstr "Books: listen and read in SiloBooks"
+msgid "Bøger: lyt og læs i Lantern Books"
+msgstr "Books: listen and read in Lantern Books"
 
-msgid "Lydbøger og e-bøger med samme Silo-login. Det, du lytter til og læser, kommer af sig selv med i SiloTrack, og forsiden får rækken \"Lyt eller læs\" med bøger valgt ud fra det, du ser. Film og serier, der bygger på en bog, får et link til bogen."
-msgstr "Audiobooks and e-books with the same Silo login. What you listen to and read shows up in SiloTrack by itself, and Home gets the row \"Listen or read\" with books picked from what you watch. Films and series based on a book get a link to the book."
+msgid "Lydbøger og e-bøger med samme Silo-login. Det, du lytter til og læser, kommer af sig selv med i Lantern Track, og forsiden får rækken \"Lyt eller læs\" med bøger valgt ud fra det, du ser. Film og serier, der bygger på en bog, får et link til bogen."
+msgstr "Audiobooks and e-books with the same Silo login. What you listen to and read shows up in Lantern Track by itself, and Home gets the row \"Listen or read\" with books picked from what you watch. Films and series based on a book get a link to the book."
 
-msgid "Bøger med samme stemning i SiloBooks"
-msgstr "Books with the same mood in SiloBooks"
+msgid "Bøger med samme stemning i Lantern Books"
+msgstr "Books with the same mood in Lantern Books"
 
 #, python-format
 msgid "%(count)s bog"
@@ -10183,3 +10195,700 @@ msgid "%(count)s bog, du også så på skærmen"
 msgid_plural "%(count)s bøger, du også så på skærmen"
 msgstr[0] "%(count)s book you also watched on screen"
 msgstr[1] "%(count)s books you also watched on screen"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Du gav den %(score)s"
+msgstr "You gave it %(score)s"
+
+#: integrations/app_catalog.py
+msgid "Som skuespiller"
+msgstr "As actor"
+
+#: integrations/app_catalog.py
+msgid "Som instruktør"
+msgstr "As director"
+
+#: integrations/app_catalog.py
+msgid "Som forfatter"
+msgstr "As writer"
+
+#: integrations/app_new.py
+msgid "Kommer snart"
+msgstr "Coming soon"
+
+#: integrations/app_new.py
+msgid "Nye sæsoner"
+msgstr "New seasons"
+
+#: integrations/app_new.py
+msgid "Nyt med folk, du følger"
+msgstr "New from people you follow"
+
+#: integrations/app_new.py
+#, python-format
+msgid "Med %(name)s"
+msgstr "With %(name)s"
+
+#: integrations/app_more.py
+msgid "Min liste"
+msgstr "My list"
+
+#: integrations/app_more.py
+msgid "I gang"
+msgstr "Watching"
+
+#: integrations/app_more.py
+msgid "På pause"
+msgstr "Paused"
+
+#: integrations/app_more.py
+#, python-format
+msgid "Film med %(name)s"
+msgstr "Films with %(name)s"
+
+#: integrations/app_more.py
+msgid "Netværk og studier"
+msgstr "Networks and studios"
+
+#: integrations/app_more.py
+msgid "Studier"
+msgstr "Studios"
+
+#: integrations/app_more.py
+msgid "Populært"
+msgstr "Popular"
+
+#: integrations/app_more.py
+msgid "Nyeste"
+msgstr "Newest"
+
+#: integrations/app_rows.py
+msgid "Fra Danmark"
+msgstr "From Denmark"
+
+#: integrations/app_rows.py
+msgid "Fra Sverige"
+msgstr "From Sweden"
+
+#: integrations/app_rows.py
+msgid "Fra Norge"
+msgstr "From Norway"
+
+#: integrations/app_rows.py
+msgid "Fra Island"
+msgstr "From Iceland"
+
+#: integrations/app_rows.py
+msgid "Fra Finland"
+msgstr "From Finland"
+
+#: integrations/app_rows.py
+msgid "Fra Storbritannien"
+msgstr "From the UK"
+
+#: integrations/app_rows.py
+msgid "Fra Irland"
+msgstr "From Ireland"
+
+#: integrations/app_rows.py
+msgid "Fra Frankrig"
+msgstr "From France"
+
+#: integrations/app_rows.py
+msgid "Fra Tyskland"
+msgstr "From Germany"
+
+#: integrations/app_rows.py
+msgid "Fra Spanien"
+msgstr "From Spain"
+
+#: integrations/app_rows.py
+msgid "Fra Italien"
+msgstr "From Italy"
+
+#: integrations/app_rows.py
+msgid "Fra Sydkorea"
+msgstr "From South Korea"
+
+#: integrations/app_rows.py
+msgid "Fra Japan"
+msgstr "From Japan"
+
+#: integrations/app_rows.py
+msgid "Fra Indien"
+msgstr "From India"
+
+#: integrations/app_rows.py
+msgid "Fra Australien"
+msgstr "From Australia"
+
+#: integrations/app_rows.py
+msgid "Fra New Zealand"
+msgstr "From New Zealand"
+
+#: integrations/app_rows.py
+msgid "Fra Canada"
+msgstr "From Canada"
+
+#: integrations/app_rows.py
+msgid "Fra Mexico"
+msgstr "From Mexico"
+
+#: integrations/app_rows.py
+msgid "Fra Belgien"
+msgstr "From Belgium"
+
+#: integrations/app_rows.py
+msgid "Fra Holland"
+msgstr "From the Netherlands"
+
+#: integrations/app_rows.py
+msgid "Fra Polen"
+msgstr "From Poland"
+
+#: integrations/app_rows.py
+#, python-format
+msgid "Fordi du følger %(name)s"
+msgstr "Because you follow %(name)s"
+
+#: integrations/app_rows.py
+msgid "Blev du færdig?"
+msgstr "Did you finish?"
+
+#: integrations/app_wave3.py
+msgid "Dit år på Lantern Track"
+msgstr "Your year on Silo"
+
+#: integrations/app_wave3.py
+#, python-format
+msgid "%(movies)s film og %(episodes)s afsnit"
+msgstr "%(movies)s films and %(episodes)s episodes"
+
+#: integrations/app_wave3.py
+msgid "Årets film"
+msgstr "Films of the year"
+
+#: integrations/app_wave3.py
+msgid "Årets serier"
+msgstr "Series of the year"
+
+#: integrations/app_wave3.py
+msgid "Din bedste måned"
+msgstr "Your best month"
+
+#: integrations/app_wave3.py
+msgid "Længste stime"
+msgstr "Longest streak"
+
+#: integrations/app_new.py
+msgid "Ny serie"
+msgstr "New series"
+
+#: integrations/app_new.py
+#, python-format
+msgid "Sæson %(number)s"
+msgstr "Season %(number)s"
+
+#: integrations/app_new.py
+msgid "Du følger den"
+msgstr "You follow it"
+
+#: integrations/app_new.py
+msgid "Passer til din smag"
+msgstr "Fits your taste"
+
+#: integrations/app_social.py
+#, python-format
+msgid "%(name)s anbefaler"
+msgstr "%(name)s recommends"
+
+#: integrations/app_social.py
+msgid "Anbefalet af venner"
+msgstr "Recommended by friends"
+
+#: integrations/app_social.py
+#, python-format
+msgid "%(name)s siger tak"
+msgstr "%(name)s says thanks"
+
+#: integrations/app_social.py
+#, python-format
+msgid "For tippet om %(title)s."
+msgstr "For the tip about %(title)s."
+
+#: integrations/app_api.py
+msgid "Nyt i Silo, udvalgt efter din smag"
+msgstr "New in Silo, picked for your taste"
+
+#: integrations/app_api.py
+msgid "Populært lige nu, og det passer til din smag"
+msgstr "Popular right now, and it suits your taste"
+
+#: integrations/app_api.py
+msgid "Godt bedømt, men overset, og tæt på din smag"
+msgstr "Well rated, overlooked, and close to your taste"
+
+#: integrations/app_api.py
+msgid "Du startede på dem, men så dem ikke færdig"
+msgstr "You started them but didn't finish"
+
+#: integrations/app_api.py
+msgid "Næste film i filmserier, du er i gang med"
+msgstr "The next film in film series you're watching"
+
+#: integrations/app_api.py
+msgid "Nye titler med folk, du følger"
+msgstr "New titles with people you follow"
+
+#: integrations/app_api.py
+msgid "Dine venner gav dem høje karakterer"
+msgstr "Your friends rated them highly"
+
+#: integrations/app_api.py
+msgid "Titler du elskede for et stykke tid siden"
+msgstr "Titles you loved a while ago"
+
+#: integrations/app_api.py
+msgid "Afsluttede serier, du kan se fra start til slut"
+msgstr "Finished series you can watch start to end"
+
+#: integrations/app_api.py
+msgid "Serier med én sæson"
+msgstr "Series with one season"
+
+#: integrations/app_api.py
+msgid "Bygget på virkelige begivenheder"
+msgstr "Based on real events"
+
+#: integrations/app_api.py
+msgid "Bygget på bøger"
+msgstr "Based on books"
+
+#: integrations/app_api.py
+msgid "Film der har vundet store priser"
+msgstr "Films that won major awards"
+
+#: integrations/app_api.py
+msgid "Klassikere du ikke har set endnu"
+msgstr "Classics you haven't seen yet"
+
+#: integrations/app_api.py
+msgid "Uden for det du plejer, men tæt nok på"
+msgstr "Outside your usual, but close enough"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Du har set %(n)s film og serier bygget på bøger"
+msgstr "You've watched %(n)s films and series based on books"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Du har set %(n)s bygget på virkelige begivenheder"
+msgstr "You've watched %(n)s based on real events"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Du har set %(n)s prisvindere"
+msgstr "You've watched %(n)s award winners"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Du har set %(n)s titler som disse"
+msgstr "You've watched %(n)s titles like these"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Med i %(n)s af dine film og serier"
+msgstr "In %(n)s of your films and series"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Instruktør på %(n)s af dine film og serier"
+msgstr "Directed %(n)s of your films and series"
+
+#: integrations/app_api.py
+msgid "Gensyn med favoritter"
+msgstr "Favourites to see again"
+
+#: integrations/app_api.py
+msgid "Gamle favoritter til en hyggelig stund"
+msgstr "Old favourites for a cosy moment"
+
+#: integrations/app_api.py
+msgid "Serier du kan se færdig i weekenden"
+msgstr "Series you can finish this weekend"
+
+#: integrations/app_api.py
+msgid "Korte serier med én sæson"
+msgstr "Short series with one season"
+
+#: integrations/app_api.py
+msgid "Skjulte perler du vil elske"
+msgstr "Hidden gems you'll love"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Kun %(n)s stemmer"
+msgstr "Only %(n)s votes"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Fordi du så %(title)s færdig"
+msgstr "Because you finished %(title)s"
+
+#: integrations/app_api.py
+msgid "Fordi"
+msgstr "Because"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Kritikerne %(critics)s %%, publikum %(audience)s %%"
+msgstr "Critics %(critics)s %%, audience %(audience)s %%"
+
+#: integrations/app_api.py
+msgid "Dagens bud til dig"
+msgstr "Today's pick for you"
+
+#: integrations/app_api.py
+msgid "Nyt i Silo til dig"
+msgstr "New in Silo for you"
+
+#: integrations/app_api.py
+#, python-format
+msgid "%(name)s gav den %(score)s"
+msgstr "%(name)s gave it %(score)s"
+
+#: integrations/app_api.py
+#, python-format
+msgid "Fordi du lige så %(title)s"
+msgstr "Because you just watched %(title)s"
+
+#: integrations/app_api.py
+msgid "Udvalgt til dig"
+msgstr "Picked for you"
+
+#: integrations/app_api.py
+msgid "Populært i Silo"
+msgstr "Popular in Silo"
+
+#: integrations/app_wave2.py
+msgid "Noget hyggeligt"
+msgstr "Something cosy"
+
+#: integrations/app_wave2.py
+msgid "Noget sjovt"
+msgstr "Something funny"
+
+#: integrations/app_wave2.py
+msgid "Noget spændende"
+msgstr "Something exciting"
+
+#: integrations/app_wave2.py
+msgid "Noget rørende"
+msgstr "Something moving"
+
+#: integrations/app_wave2.py
+msgid "Noget tankevækkende"
+msgstr "Something thought-provoking"
+
+#: integrations/app_wave2.py
+msgid "Noget kort"
+msgstr "Something short"
+
+#: integrations/app_wave2.py
+msgid "For hele familien"
+msgstr "For the whole family"
+
+#: integrations/app_wave2.py
+msgid "Noget uhyggeligt"
+msgstr "Something scary"
+
+#: integrations/app_wave2.py
+msgid "Vandt en Oscar"
+msgstr "Won an Oscar"
+
+#: integrations/app_wave2.py
+msgid "Vandt Guldpalmen"
+msgstr "Won the Palme d'Or"
+
+#: integrations/app_wave2.py
+msgid "Vandt Guldløven"
+msgstr "Won the Golden Lion"
+
+#: integrations/app_wave2.py
+msgid "Vandt Guldbjørnen"
+msgstr "Won the Golden Bear"
+
+#: integrations/app_wave2.py
+msgid "Vandt en Golden Globe"
+msgstr "Won a Golden Globe"
+
+#: integrations/app_wave2.py
+msgid "Vandt en BAFTA"
+msgstr "Won a BAFTA"
+
+#: integrations/app_wave2.py
+msgid "Vist i Cannes"
+msgstr "Shown at Cannes"
+
+#: integrations/app_wave2.py
+msgid "Fredag aften med familien"
+msgstr "Friday night with the family"
+
+#: integrations/app_wave2.py
+msgid "Til en stille søndag"
+msgstr "For a quiet Sunday"
+
+#: integrations/app_wave2.py
+msgid "Søndagsfilm"
+msgstr "Sunday films"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Udvalgt til din %(day)s"
+msgstr "Picked for your %(day)s"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Udvalgt til din %(day)smorgen"
+msgstr "Picked for your %(day)s morning"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Udvalgt til din %(day)seftermiddag"
+msgstr "Picked for your %(day)s afternoon"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Udvalgt til din %(day)saften"
+msgstr "Picked for your %(day)s evening"
+
+#: integrations/app_wave2.py
+msgid "Til sent om aftenen"
+msgstr "For late at night"
+
+#: integrations/app_wave2.py
+msgid "Populære film"
+msgstr "Popular films"
+
+#: integrations/app_wave2.py
+msgid "Populære serier"
+msgstr "Popular series"
+
+#: integrations/app_wave2.py
+msgid "Nye afsnit af dine serier"
+msgstr "New episodes of your series"
+
+#: integrations/app_wave2.py
+msgid "Der er kommet nye afsnit af serier, du følger"
+msgstr "New episodes of series you follow are out"
+
+#: integrations/app_wave2.py
+msgid "Kun ét afsnit tilbage"
+msgstr "Only one episode left"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Kun %(n)s afsnit tilbage"
+msgstr "Only %(n)s episodes left"
+
+#: integrations/app_wave2.py
+msgid "Gør sæsonen færdig"
+msgstr "Finish the season"
+
+#: integrations/app_wave2.py
+msgid "Du er næsten færdig med dem"
+msgstr "You're almost done with them"
+
+#: integrations/app_wave2.py
+msgid "Vores bud på i aften, ud fra din smag"
+msgstr "Our pick for tonight, from your taste"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "I aften: %(title)s"
+msgstr "Tonight: %(title)s"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Du stoppede midt i %(title)s"
+msgstr "You stopped halfway through %(title)s"
+
+#: integrations/app_wave2.py
+msgid "Film du ikke så færdig"
+msgstr "Films you didn't finish"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Du nåede %(share)s %%"
+msgstr "You got %(share)s %% in"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Fra din liste %(name)s"
+msgstr "From your list %(name)s"
+
+#: integrations/app_wave2.py
+msgid "Fra dine lister"
+msgstr "From your lists"
+
+#: integrations/app_wave2.py
+msgid "Du har gemt dem på en liste, og nu er de i Silo"
+msgstr "You saved them on a list, and now they're in Silo"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "%(name)s gav dem 5 stjerner"
+msgstr "%(name)s gave them 5 stars"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Din ven %(name)s gav dem topkarakter"
+msgstr "Your friend %(name)s gave them top marks"
+
+#: integrations/app_wave2.py
+msgid "Uset fra instruktører du elsker"
+msgstr "Unseen from directors you love"
+
+#: integrations/app_wave2.py
+msgid "Instruktører bag film og serier, du har elsket"
+msgstr "Directors of films and series you loved"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Dybt i %(name)s karriere"
+msgstr "Deep in %(name)s career"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Fortsæt %(name)s: del %(n)s af %(total)s"
+msgstr "Continue %(name)s: part %(n)s of %(total)s"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Du har set %(seen)s af %(total)s film i serien"
+msgstr "You've watched %(seen)s of %(total)s films in the series"
+
+#: integrations/app_wave2.py
+msgid "Kritikernes favoritter"
+msgstr "Critics' favourites"
+
+#: integrations/app_wave2.py
+msgid "Kritikerne elsker dem, og de passer til din smag"
+msgstr "Critics love them, and they suit your taste"
+
+#: integrations/app_wave2.py
+msgid "Delte vandene"
+msgstr "Divided opinions"
+
+#: integrations/app_wave2.py
+msgid "Kritikerne og publikum er meget uenige om dem"
+msgstr "Critics and audiences disagree on these"
+
+#: integrations/app_wave2.py
+msgid "Nyt i Silo denne uge, udvalgt til dig"
+msgstr "New in Silo this week, picked for you"
+
+#: integrations/app_wave2.py
+msgid "Kommet i Silo de sidste syv dage"
+msgstr "Added to Silo in the last seven days"
+
+#: integrations/app_wave2.py
+msgid "Dokumentarer om det du elsker"
+msgstr "Documentaries about what you love"
+
+#: integrations/app_wave2.py
+msgid "Dokumentarer om emner, du ofte ser"
+msgstr "Documentaries on subjects you often watch"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Din genre for tiden: %(genre)s"
+msgstr "Your genre right now: %(genre)s"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "Du har set meget %(genre)s for nylig"
+msgstr "You've watched a lot of %(genre)s lately"
+
+#: integrations/app_wave2.py
+#, python-format
+msgid "På din liste siden %(year)s"
+msgstr "On your list since %(year)s"
+
+#: integrations/app_wave2.py
+msgid "Har ventet længe på din liste"
+msgstr "Waiting a long time on your list"
+
+#: integrations/app_wave2.py
+msgid "Du gemte dem for længe siden"
+msgstr "You saved them long ago"
+
+#: integrations/app_wave2.py
+msgid "Lær din smag at kende"
+msgstr "Teach us your taste"
+
+#: integrations/app_wave2.py
+msgid "Sig ja eller nej til et par kendte titler"
+msgstr "Say yes or no to a few well-known titles"
+
+#: integrations/app_wave2.py
+msgid "Jo mere vi ved om din smag, jo bedre bliver forslagene"
+msgstr "The more we know of your taste, the better the picks"
+
+#: integrations/app_wave2.py
+msgid "Hvad er du i humør til?"
+msgstr "What are you in the mood for?"
+
+#: integrations/app_wave2.py
+msgid "Vælg en stemning, så finder vi noget"
+msgstr "Pick a mood and we'll find something"
+
+#: integrations/app_wave2.py
+msgid "Nye trailere til dig"
+msgstr "New trailers for you"
+
+#: integrations/app_wave2.py
+msgid "Nye titler, der passer til din smag"
+msgstr "New titles that suit your taste"
+
+#: integrations/app_wave2.py
+msgid "Danske favoritter"
+msgstr "Danish favourites"
+
+#: integrations/app_wave2.py
+msgid "Danske film og serier, mange elsker"
+msgstr "Danish films and series many love"
+
+#: integrations/app_rows.py
+msgid "Kort til i aften"
+msgstr "Short for tonight"
+
+#: integrations/app_rows.py
+msgid "Film under 100 minutter til en hverdagsaften"
+msgstr "Films under 100 minutes for a weeknight"
+
+#: integrations/app_rows.py
+#, python-format
+msgid "Klassikere fra %(decade)s"
+msgstr "Classics from the %(decade)s"
+
+#: integrations/app_rows.py
+#, python-format
+msgid "Du ser mange film og serier fra %(decade)s"
+msgstr "You watch many films and series from the %(decade)s"
+
+#: integrations/app_rows.py
+#, python-format
+msgid "Fordi du ofte ser titler %(origin)s"
+msgstr "Because you often watch titles %(origin)s"
+
+#: integrations/app_rows.py
+#, python-format
+msgid "Du følger %(name)s"
+msgstr "You follow %(name)s"
+
+#: integrations/app_rows.py
+msgid "Serier du ikke har set i flere måneder"
+msgstr "Series you haven't watched in months"

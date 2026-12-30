@@ -108,10 +108,23 @@ class PlotBuildTests(SimpleTestCase):
         assert auth == "Bearer tok"
         assert len(body["text"]) == 10
         con = duckdb.connect(str(self.dir / "plots.duckdb"), read_only=True)
-        count, length = con.execute(
-            "SELECT count(*), max(len(v)) FROM plots"
+        tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT table_name FROM information_schema.tables"
+            ).fetchall()
+        }
+        assert "plots_q8" in tables
+        assert "plots" not in tables
+        assert "shorten" not in tables
+        count, bits_len = con.execute(
+            "SELECT count(*), max(octet_length(bits)) FROM plots_q8"
         ).fetchone()
-        assert (count, length) == (300, plot_build.DIMS)
+        con.close()
+        assert (count, bits_len) == (300, plot_build.FULL // 8)
+        from integrations import duckdb_compat
+
+        assert duckdb_compat.storage_version(str(self.dir / "plots.duckdb")) == "v2.0.0+"
 
     def test_only_new_or_changed_titles_are_sent_again(self):
         self._run(self._texts(300))
@@ -189,3 +202,26 @@ class PlotsHereTests(PlotBuildTests):
         assert second["embedded"] == first["waiting"]
         assert second["stored"] == 60
         assert second["waiting"] == 0
+
+    def test_failed_batch_is_not_billed(self):
+        _Fake.limit = 1
+        result = self._run(self._texts(40))
+        assert result["stopped"] == "allowance"
+        assert result["embedded"] == 10
+        assert result["chars"] > 0
+        # Only the 10 succeeded texts (one parallel batch, not all 40) should be billed
+        all_lens = [
+            len(json.loads(line)["t"])
+            for line in (self.dir / "texts.ndjson").read_text().splitlines()
+        ]
+        batch_totals = {sum(all_lens[i : i + 10]) for i in range(0, len(all_lens), 10)}
+        assert result["chars"] in batch_totals
+        assert result["chars"] < sum(all_lens)
+
+    def test_out_of_allowance_ignores_unrelated_4006(self):
+        assert not plot_build._out_of_allowance(
+            '{"errors":[{"code":9000,"message":"trace 140069"}]}'
+        )
+        assert plot_build._out_of_allowance(
+            '{"errors":[{"code":4006,"message":"daily free allocation exceeded"}]}'
+        )

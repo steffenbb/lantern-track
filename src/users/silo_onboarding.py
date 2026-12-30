@@ -1,8 +1,8 @@
 """Welcome links for Silo users, made by an admin from their Silo login.
 
-The admin types in a Silo user's username and password. SiloTrack signs
+The admin types in a Silo user's username and password. Lantern Track signs
 in to Silo as them, creates their Silo API key, makes (or finds) their
-SiloTrack account, connects it, and returns a link to a welcome page that
+Lantern Track account, connects it, and returns a link to a welcome page that
 works for 7 days.
 """
 
@@ -42,7 +42,7 @@ WELCOME_FAQ = [
     (
         gettext_noop("Hvad er Silo?"),
         gettext_noop(
-            "Silo er den medieserver, din server kører på. Den samler film og serier i "
+            "Silo er den medieserver, Silo kører på. Den samler film og serier i "
             "ét bibliotek, som du kan se fra din telefon, dit tv og din computer.",
         ),
     ),
@@ -63,9 +63,9 @@ WELCOME_FAQ = [
         ),
     ),
     (
-        gettext_noop("Hvad gør SiloTrack?"),
+        gettext_noop("Hvad gør Lantern Track?"),
         gettext_noop(
-            "SiloTrack følger med i, hvad du ser i Silo, og registrerer det inden "
+            "Lantern Track følger med i, hvad du ser i Silo, og registrerer det inden "
             "for cirka et minut. Du kan se din historik, statistik og bedømmelser, og "
             "du har en kopi af det hele, hvis noget ændres på serveren.",
         ),
@@ -73,8 +73,8 @@ WELCOME_FAQ = [
     (
         gettext_noop("Kan jeg skifte adgangskode?"),
         gettext_noop(
-            "Ja, i Silos indstillinger. Næste gang du logger ind på SiloTrack "
-            "med den nye adgangskode, skifter SiloTrack automatisk til den.",
+            "Ja, i Silos indstillinger. Næste gang du logger ind på Lantern Track "
+            "med den nye adgangskode, skifter Lantern Track automatisk til den.",
         ),
     ),
     (
@@ -99,7 +99,7 @@ class SetupError(Exception):
 
 
 def _find_account(username, profile_id):
-    """Return the SiloTrack user for this Silo profile or username, if any."""
+    """Return the Lantern Track user for this Silo profile or username, if any."""
     user_model = get_user_model()
     by_profile = user_model.objects.filter(silo_profile_id=profile_id).first()
     if by_profile:
@@ -164,7 +164,7 @@ def working_connection(user, profile_id):
 
 
 def _profile_username(silo_username, profile_name):
-    """A SiloTrack username for a household profile, like 'anton-kids'."""
+    """A Lantern Track username for a household profile, like 'anton-kids'."""
     user_model = get_user_model()
     base = slugify(f"{silo_username} {profile_name}")[:140] or silo_username
     candidate = base
@@ -176,7 +176,7 @@ def _profile_username(silo_username, profile_name):
 
 
 def _set_up_account(session, profile, username, password, notes):
-    """Make or connect the SiloTrack account of one Silo profile.
+    """Make or connect the Lantern Track account of one Silo profile.
 
     Return (user, created, connected): connected when a new key was stored.
     A new account's password is the Silo password.
@@ -199,7 +199,7 @@ def _set_up_account(session, profile, username, password, notes):
             user.save(update_fields=["silo_username"])
         remember_password(user, password)
         notes.append(
-            _("%(username)s already uses SiloTrack with a working Silo key.")
+            _("%(username)s already uses Lantern Track with a working Silo key.")
             % {"username": user.username},
         )
         return user, False, False
@@ -217,7 +217,7 @@ def _set_up_account(session, profile, username, password, notes):
             )
             notes.append(
                 _(
-                    "Created the SiloTrack account %(username)s with the "
+                    "Created the Lantern Track account %(username)s with the "
                     "same password as in Silo.",
                 )
                 % {"username": user.username},
@@ -225,7 +225,7 @@ def _set_up_account(session, profile, username, password, notes):
         else:
             notes.append(
                 _(
-                    "%(username)s already had a SiloTrack account; it is "
+                    "%(username)s already had a Lantern Track account; it is "
                     "now connected to Silo. Its password is unchanged.",
                 )
                 % {"username": user.username},
@@ -246,11 +246,11 @@ def set_up(
     preset=True,
     language="",
 ):
-    """Set a Silo user up in SiloTrack and return their welcome link.
+    """Set a Silo user up in Lantern Track and return their welcome link.
 
     With profiles=True, the login's other household profiles get their own
-    SiloTrack accounts too (same password), named after the profile.
-    With preset=True, each profile set up gets the configured Silo start screen.
+    Lantern Track accounts too (same password), named after the profile.
+    With preset=True, each profile set up gets the Silo start screen.
     language ("da" or "en") fixes the accounts' language first, so the
     start screen and the welcome mail use it; empty leaves it as it is.
     """
@@ -346,7 +346,7 @@ def ensure_key(user, session):
     """Give the user a working key with every scope, while signed in to Silo.
 
     Replaces a key that stopped working or lacks the request and
-    notification scopes, and deletes the profile's older SiloTrack keys.
+    notification scopes, and deletes the profile's older Lantern Track keys.
     Return True when a new key was made.
     """
     profile_ids = {str(profile["id"]) for profile in session.profiles}
@@ -391,7 +391,7 @@ def set_language(user, language):
 
 
 def profile_language(profile_id):
-    """The language of the SiloTrack user on a Silo profile, else the default."""
+    """The language of the Lantern Track user on a Silo profile, else the default."""
     from app.middleware import default_language
 
     user = get_user_model().objects.filter(silo_profile_id=str(profile_id)).first()
@@ -497,7 +497,7 @@ def renew_keys_lacking_scopes():
     """Give every account whose Silo key lacks a scope a new key.
 
     Signs in once per Silo account with the password kept for it. Accounts
-    without a kept password get theirs at their next SiloTrack sign-in.
+    without a kept password get theirs at their next Lantern Track sign-in.
     Return counts of renewed, current (fine after all), waiting (no password)
     and failed accounts.
     """
@@ -582,7 +582,7 @@ def reset_user(user):
 
 
 def add_household(user, password):
-    """Make SiloTrack accounts for the other profiles of the user's Silo login.
+    """Make Lantern Track accounts for the other profiles of the user's Silo login.
 
     Return (accounts, notes): accounts is a list of {"username", "profile",
     "created"} for the household's profiles. Raises SetupError when Silo
@@ -708,6 +708,11 @@ def _silo_apps():
     return [(name, url) for name, url in links if url]
 
 
+def _lantern_tv_download_url():
+    """Optional download URL for the companion Lantern TV / Android app, or ''."""
+    return getattr(settings, "LANTERN_TV_DOWNLOAD_URL", "") or ""
+
+
 @login_not_required
 @require_GET
 def welcome(request, token):
@@ -739,7 +744,8 @@ def welcome(request, token):
                 "faq": WELCOME_FAQ,
                 "silo_apps": _silo_apps(),
                 "jellyfin_apps": JELLYFIN_APPS,
-                "benefits": SILOTRACK_BENEFITS,
+                "benefits": LANTERN_TRACK_BENEFITS,
+                "lantern_tv_download_url": _lantern_tv_download_url(),
             },
         )
     # The page holds a password: never cache it, never send it on as a referrer
@@ -753,7 +759,7 @@ def welcome(request, token):
 def getting_started(request):
     """The welcome page's guide, kept for good: apps, Jellyfin and settings.
 
-    A POST with the Silo password gives the user's Silo profile the configured
+    A POST with the Silo password gives the user's Silo profile the Silo
     start screen, library rows and poster badges again.
     """
     user = request.user
@@ -770,7 +776,7 @@ def getting_started(request):
                     messages.success(
                         request,
                         _(
-                            "%(profile)s har fået en SiloTrack-konto: "
+                            "%(profile)s har fået en Lantern Track-konto: "
                             "brugernavn %(username)s, samme adgangskode som din.",
                         )
                         % account,
@@ -806,7 +812,7 @@ def getting_started(request):
                     _("Your Silo start screen, library pages and posters are reset."),
                 )
             if user.silo_rows:
-                # The reset gave a fresh start screen: put the configured rows back
+                # The reset gave a fresh start screen: put Lantern Track's rows back
                 from integrations import tasks
 
                 tasks.silo_collections_all_one.delay(user.id)
@@ -828,6 +834,7 @@ def getting_started(request):
             "silo_name": user.silo_username or user.username,
             "silo_can_rows": bool(user.silo_profile_id)
             and stored_password(user) is not None,
+            "lantern_tv_download_url": _lantern_tv_download_url(),
         },
     )
 
@@ -933,8 +940,8 @@ def link_url(onboarding):
     return mail.absolute(reverse("silo_welcome", args=[onboarding.token]))
 
 
-# What SiloTrack gives a new user, for the welcome mail
-SILOTRACK_BENEFITS = (
+# What Lantern Track gives a new user, for the welcome mail
+LANTERN_TRACK_BENEFITS = (
     (
         "📺",
         gettext_noop("Fortsæt, hvor du slap"),
@@ -956,7 +963,7 @@ SILOTRACK_BENEFITS = (
     ),
     (
         "📊",
-        gettext_noop("Statistik og SiloTrack Wrapped"),
+        gettext_noop("Statistik og Lantern Track Wrapped"),
         gettext_noop(
             "Hvor meget du har set, dine favoritter og dit år i film og serier."
         ),
@@ -964,7 +971,7 @@ SILOTRACK_BENEFITS = (
     (
         "🎬",
         gettext_noop("Ønsk film og serier"),
-        gettext_noop("Bed om titler, serveren ikke har endnu, og følg dine ønsker."),
+        gettext_noop("Bed om titler, Silo ikke har endnu, og følg dine ønsker."),
     ),
     (
         "💌",
@@ -1018,7 +1025,7 @@ def welcome_existing(admin, user, language=""):
     """A new welcome link for a user who already has an account; mail it if possible.
 
     Used for users who never got a welcome mail. The page shows the Silo
-    password when SiloTrack has it saved, and the Jellyfin details from
+    password when Lantern Track has it saved, and the Jellyfin details from
     an earlier link. Older links stop working. Return (onboarding, mail or None).
     """
     set_language(user, language)

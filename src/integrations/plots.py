@@ -103,13 +103,14 @@ def make_neighbours():
         str(vectors_file()),
         str(neighbours_file()),
     ]
+    threads = os.environ.get("PLOT_NEIGHBOURS_THREADS", "1")
     done = subprocess.run(  # noqa: S603 - our own script
         command,
         capture_output=True,
         text=True,
         timeout=2 * 60 * 60,
         check=False,
-        env={**os.environ, "OPENBLAS_NUM_THREADS": "2", "OMP_NUM_THREADS": "2"},
+        env={**os.environ, "OPENBLAS_NUM_THREADS": threads, "OMP_NUM_THREADS": threads},
     )
     if done.returncode:
         logger.error("Plot neighbours failed: %s", done.stderr[-2000:])
@@ -258,7 +259,7 @@ def _publish_behind(last):
         return False
 
 
-def tick():
+def tick(force=False):
     """The hourly look: rebuild the catalog after a run, start the next one."""
     from integrations import catalog_store, silo_catalog, workers_ai
 
@@ -274,7 +275,8 @@ def tick():
     version = cache.get(silo_catalog.VERSION_KEY) or 0
     behind = _publish_behind(last)
     if (
-        last
+        not force
+        and last
         and not last.get("waiting")
         and not last.get("failed")
         and not behind
@@ -351,8 +353,10 @@ def start(seconds=RUN_SECONDS, here=None):
             [
                 "/bin/sh",
                 "-c",
-                '"$@" && mv "$0.part" "$0"',
+                'last="$1"; texts="$2"; shift 2; "$@" && mv "$last.part" "$last" && rm -f "$texts"',
+                "_",
                 str(work / "last.json"),
+                str(texts),
                 *command,
             ],
             stdout=out,

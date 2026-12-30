@@ -10,7 +10,7 @@ endpoints, and the login is an organization admin). So callers treat None as
 "unknown" and fall back to the per-user reads. A refusal is remembered for a
 while so the per-user reads are not slowed by asking again every time.
 
-SiloTrack signs in once and reuses the session token (kept encrypted in
+Lantern Track signs in once and reuses the session token (kept encrypted in
 the cache) until Silo stops accepting it.
 """
 
@@ -133,8 +133,8 @@ def _sign_out_all():
             continue
         try:
             token = helpers.decrypt(saved)
-        except Exception:  # noqa: BLE001
-            logger.debug("Skipping undecryptable Silo %s token during sign-out", kind)
+        except Exception as error:  # noqa: BLE001
+            logger.debug("Could not decrypt cached Silo %s token: %s", kind, error)
             continue
         if kind == "account":
             silo_onboard.sign_out(token)

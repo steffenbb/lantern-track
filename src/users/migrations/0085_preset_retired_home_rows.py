@@ -1,6 +1,6 @@
 """Take the retired rows off the saved Silo start screen preset.
 
-SiloTrack's own rows from Opdag take their place; the library pages keep
+Lantern Track's own rows from Opdag take their place; the library pages keep
 theirs (silo_preset.RETIRED_HOME_ROWS).
 """
 

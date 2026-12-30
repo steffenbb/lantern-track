@@ -334,7 +334,7 @@ class TimingTests(DanishTestCase):
         """The admin health page shows the timings."""
         timing.record("GET /slow-page", 2500)
         timing.record("GET /slow-page", 1500)
-        page = self.client.get(reverse("admin:silotrack_health"))
+        page = self.client.get(reverse("admin:lantern_track_health"))
         self.assertContains(page, "Langsomste sider")
         self.assertContains(page, "GET /slow-page")
         self.assertContains(page, "2000 ms")

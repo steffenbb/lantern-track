@@ -1,8 +1,8 @@
 """The order of the rows on a profile's Silo start screen and library pages.
 
-Each time SiloTrack's rows are synced (daily, and when "Til dig" gets a new
+Each time Lantern Track's rows are synced (daily, and when "Til dig" gets a new
 mix every hour), the visible rows of a page are put in a new order:
-SiloTrack's personal rows, the preset's rows and the server's built-in rows
+Silo's personal rows, the preset's rows and the server's built-in rows
 alike.
 
 The order works like a streaming service's front page:
@@ -32,7 +32,7 @@ The order works like a streaming service's front page:
 
 If the user moves rows around in Silo themselves, the order they chose is
 kept: the page is left alone until the start screen is reset from
-SiloTrack (the preset is applied again).
+Lantern Track (the preset is applied again).
 """
 
 import datetime
@@ -50,7 +50,7 @@ logger = logging.getLogger(__name__)
 NOW = "now"  # continue, new episodes: things already under way
 PERSONAL = "personal"  # picked for this user
 MINE = "mine"  # the user's own: watchlist, lists, favourites
-SOCIAL = "social"  # what others on SiloTrack watch
+SOCIAL = "social"  # what others on Silo watch
 LOCAL = "local"  # Danish and Nordic
 FRESH = "fresh"  # new on the server or in the world
 THEME = "theme"  # moods, genres, eras, formats, collections
@@ -69,7 +69,7 @@ PINNED = ("continue", "watchlist", "released", "season", "after", "foryou")
 # Kinds that count as one for spacing: the user's own rows are personal too
 FAMILY = {MINE: PERSONAL}
 
-# SiloTrack's own rows by their kind in users.SiloCollection
+# Lantern Track's own rows by their kind in users.SiloCollection
 MANAGED = {
     "after": (PERSONAL, 95),
     "foryou": (PERSONAL, 92),
@@ -112,6 +112,31 @@ MANAGED = {
     "eighties": (THEME, 47),
     "nineties": (THEME, 49),
     "docs": (THEME, 54),
+    # The apps' own rows (integrations.app_rows, app_wave2): only the apps' pages have them
+    "short": (THEME, 55),
+    "decade": (THEME, 56),
+    "country": (LOCAL, 58),
+    "follow": (PERSONAL, 66),
+    "did_you_finish": (MINE, 60),
+    "new_episodes": (NOW, 90),
+    "finish_season": (NOW, 88),
+    "tonight": (PERSONAL, 90),
+    "just_watched": (PERSONAL, 90),
+    "stopped_film": (NOW, 80),
+    "taste_test": (PERSONAL, 99),
+    "moods": (THEME, 70),
+    "from_list": (MINE, 72),
+    "friend_five": (SOCIAL, 70),
+    "directors_loved": (PERSONAL, 68),
+    "actor_deep": (PERSONAL, 60),
+    "collection_next": (MINE, 70),
+    "critics": (THEME, 62),
+    "divided": (THEME, 52),
+    "new_this_week": (FRESH, 71),
+    "docs_love": (THEME, 55),
+    "genre_now": (PERSONAL, 70),
+    "long_waiting": (MINE, 58),
+    "danish_favourites": (LOCAL, 64),
 }
 # A numbered row of a kind ("Fordi du så" 2 and 3, the fourth theme ...)
 # starts this many points lower for each step down
@@ -352,7 +377,7 @@ def retired(row, sections=None):
     if config.get("user_collection_id") or ((section or {}).get("config") or {}).get(
         "user_collection_id"
     ):
-        return False  # SiloTrack's own rows and the user's lists ("Skjulte perler" from Opdag)
+        return False  # Lantern Track's own rows and the user's lists ("Skjulte perler" from Opdag)
     titles = {
         row.get("title") or "",
         row.get("user_title") or "",
@@ -361,7 +386,7 @@ def retired(row, sections=None):
     if {_danish_title(t) for t in titles if t} & set(silo_preset.RETIRED_HOME_ROWS):
         return True
     if section_type in silo_preset.RETIRED_HOME_TYPES:
-        return True  # Silo's own "Because you watched": SiloTrack's "Fordi du så" rows do it
+        return True  # Silo's own "Because you watched": Silo's "Fordi du så" rows do it
     added = row.get("is_user_added") or (section or {}).get("is_custom")
     if not added:
         return False
@@ -395,8 +420,8 @@ def _type_and_config(row, sections):
     return section_type, config
 
 
-def pin(row, links, sections=None):
-    """Which of PINNED a row is, or None."""
+def pin(row, links, sections=None, pinned=None):
+    """Which of PINNED (or the pinned kinds given, the apps' own) a row is, or None."""
     section_type, config = _type_and_config(row, sections)
     title = _danish_title(row.get("title") or "")
     collection = str(config.get("user_collection_id") or "")
@@ -409,6 +434,11 @@ def pin(row, links, sections=None):
         return "continue"
     if title == "Din huskeliste" or section_type == "watchlist":
         return "watchlist"
+    if pinned is not None:
+        base = link.kind.rpartition(".")[2] if link is not None else ""
+        if base.startswith("foryou") and "foryou" in pinned:
+            return "foryou"
+        return base if base in pinned else None
     if link is not None and link.kind in ("released", "season", "after"):
         return link.kind
     if link is not None and link.kind.startswith("foryou"):
@@ -595,13 +625,15 @@ def _alike(one, other):
     return overlap, (dot / norm if norm else 0.0)
 
 
-def order(rows, links=None, now=None, seed="", sections=None, facts=None):
+def order(rows, links=None, now=None, seed="", sections=None, facts=None, pinned=None):
     """The rows in their new order (the same dicts, positions renumbered).
 
     Rows the user hid or removed go last, in their old order. facts:
     collection id -> {"points": relevance points, "ids": first titles,
-    "genres": Counter} (row_facts), for SiloTrack's own rows.
+    "genres": Counter} (row_facts), for Lantern Track's own rows. pinned: the
+    kinds pinned at the top, in order (the apps' pages; PINNED otherwise).
     """
+    pinned_kinds = PINNED if pinned is None else tuple(pinned)
     links = links or {}
     facts = facts or {}
     now = now or timezone.now()
@@ -633,15 +665,17 @@ def order(rows, links=None, now=None, seed="", sections=None, facts=None):
             score += fact.get("points", 0)
         scored.append((row, kind, score, link, fact))
 
-    def pinned(item):
-        which = pin(item[0], links, sections)
-        return None if which is None else PINNED.index(which)
+    def pinned_at(item):
+        which = pin(item[0], links, sections, pinned)
+        if which is None or which not in pinned_kinds:
+            return None
+        return pinned_kinds.index(which)
 
     top = []
     for item in sorted(
-        (item for item in scored if pinned(item) is not None), key=pinned
+        (item for item in scored if pinned_at(item) is not None), key=pinned_at
     ):
-        if pinned(item) not in [pinned(t) for t in top]:
+        if pinned_at(item) not in [pinned_at(t) for t in top]:
             top.append(item)
     rest = [item for item in scored if item not in top]
     tail = sorted((item for item in rest if item[1] == TAIL), key=lambda item: -item[2])
@@ -690,7 +724,7 @@ def _record(user, scope):
 
 
 def moved_by_user(user, scope, rows):
-    """True when the visible rows are not in the order SiloTrack last left them."""
+    """True when the visible rows are not in the order Silo last left them."""
     record = _record(user, scope)
     if record is None or record.error == "manual":
         return record is not None
@@ -756,11 +790,11 @@ def arrange(user, rows, scope, links, sections=None):
 
 
 def row_facts(user, rows, links, sections=None):
-    """{collection id: {"points", "ids", "genres"}} for SiloTrack's visible rows.
+    """{collection id: {"points", "ids", "genres"}} for Silo's visible rows.
 
     points: how well the row's first titles match the user (discover's
     match, 0..100) against their middle row, RELEVANCE_PER_MATCH a point and
-    at most RELEVANCE_POINTS either way. Rows SiloTrack picked for the user
+    at most RELEVANCE_POINTS either way. Rows Silo picked for the user
     ("Til dig", "Fordi du så") are about them already and get none.
     """
     from app import discover

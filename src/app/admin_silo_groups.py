@@ -48,7 +48,7 @@ def groups_view(request):
                 context.update(_page_data(org))
         except silo_org.OrgError as error:
             context["error"] = str(error)
-    return TemplateResponse(request, "admin/silotrack_silo_groups.html", context)
+    return TemplateResponse(request, "admin/lantern_track_silo_groups.html", context)
 
 
 def _page_data(org):
@@ -178,7 +178,7 @@ def _apply(org, action, post):
 
 def person_view(request, account_id):
     """Choose one person's own libraries, or let them follow their group."""
-    page = reverse("admin:silotrack_silo_person", args=[account_id])
+    page = reverse("admin:lantern_track_silo_person", args=[account_id])
     account_id = str(account_id)
     record = SiloPersonalLibraries.objects.filter(account_id=account_id).first()
     if request.method == "POST":
@@ -208,7 +208,7 @@ def person_view(request, account_id):
             context["error"] = str(error)
         else:
             context.update(_person_data(person, libraries, groups, own_group, record))
-    return TemplateResponse(request, "admin/silotrack_silo_person.html", context)
+    return TemplateResponse(request, "admin/lantern_track_silo_person.html", context)
 
 
 def _change_person(request, org, account_id, record):

@@ -1,13 +1,13 @@
-"""Which films and series are based on SiloBooks's books, and which book
+"""Which films and series are based on Lantern Books's books, and which book
 authors have a TMDB person page.
 
 Made nightly ("Books: adaptations"):
 
-1. SiloBooks's works, page by page (book_home.works).
+1. Lantern Books's works, page by page (book_home.works).
 2. Wikidata: every film or series with a TMDB id that is "based on" (P144) a
    written work (one with an author, P50), with the work's titles, year,
    OpenLibrary id and author.
-3. Each Wikidata work is matched to a SiloBooks work: by OpenLibrary work
+3. Each Wikidata work is matched to a Lantern Books work: by OpenLibrary work
    id (0.97), by title and author's surname (0.9), or by title alone when
    only one of their works has that title (0.6, not shown by them).
 4. Silo titles tagged "based on novel or book" whose title is one of their
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 WIKIDATA = "https://query.wikidata.org/sparql"
 HEADERS = {
-    "User-Agent": "SiloTrack/1.0 (book adaptations)",
+    "User-Agent": "Lantern Track/1.0 (book adaptations)",
     "Accept": "application/sparql-results+json",
 }
 TIMEOUT = 120
@@ -210,7 +210,7 @@ def film_info(keys):
 
 
 def book_works():
-    """Every SiloBooks work, or None when the book app does not answer."""
+    """Every Lantern Books work, or None when the book app does not answer."""
     import time
 
     from integrations import book_home
@@ -236,7 +236,7 @@ def book_works():
 
 
 class WorkIndex:
-    """SiloBooks's works by OpenLibrary id, by title and author, and by title."""
+    """Lantern Books's works by OpenLibrary id, by title and author, and by title."""
 
     def __init__(self, works):
         self.by_ol = {}
@@ -305,7 +305,7 @@ def _silo_titles(keys):
     if not ids:
         return {}
     rows = _catalog_rows(
-        "SELECT tmdb_id, media_type, coalesce(title_da, title), year, image FROM c.titles "
+        "SELECT tmdb_id, media_type, coalesce(nullif(title_da, ''), title), year, image FROM c.titles "
         "WHERE tmdb_id IN (SELECT unnest(strs($ids)))",
         {"ids": ids},
     )

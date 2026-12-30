@@ -72,6 +72,9 @@ class Recommendation(models.Model):
     note = models.CharField(max_length=200, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
     dismissed_at = models.DateTimeField(null=True, blank=True)
+    # When the friend opened it (the apps' inbox) and when they said thanks
+    seen_at = models.DateTimeField(null=True, blank=True)
+    thanked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """The same title once per friend; newest first."""

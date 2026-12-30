@@ -1,4 +1,4 @@
-# SiloTrack
+# Lantern Track
 
 <!-- --8<-- [start:docs-index-intro] -->
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -14,16 +14,17 @@ A heavily customized fork of [FuzzyGrim/Yamtrack](https://github.com/FuzzyGrim/Y
 <!-- --8<-- [start:docs-index-body] -->
 ## Companion Repositories
 
-SiloTrack works standalone with Silo and optionally pairs with two companion services:
+Lantern Track works standalone with Silo and optionally pairs with three companion services:
 
-- **[silo-track-bridge](https://github.com/steffenbb/silo-track-bridge)** — lightweight Python sidecar that relays Silo watch activity (realtime WebSocket or 1-minute polling fallback) into SiloTrack.
-- **[silobooks](https://github.com/steffenbb/silobooks)** — audiobook and e-book PWA for Silo that syncs reading/listening progress, wish lists, ratings, friends, recommendations, and screen-adaptation links with SiloTrack.
+- **[lantern-bridge](https://github.com/steffenbb/lantern-bridge)** — lightweight Python sidecar that relays Silo watch activity (realtime WebSocket or 1-minute polling fallback) into Lantern Track.
+- **[lantern-books](https://github.com/steffenbb/lantern-books)** — audiobook and e-book PWA for Silo that syncs reading/listening progress, wish lists, ratings, friends, recommendations, and screen-adaptation links with Lantern Track.
+- **[lantern-tv](https://github.com/steffenbb/lantern-tv)** — companion Android phone and Android TV client powered by `/api/app/v1/`.
 
 ---
 
 ## What This Fork Adds on Top of Yamtrack
 
-Everything from upstream Yamtrack (tracking movies, series, seasons, episodes, anime, books, custom lists, statistics, CSV import/export, Trakt/Simkl/MAL/AniList/Kitsu imports, Apprise notifications, OIDC/allauth) is preserved, plus:
+Everything from upstream Yamtrack `0.27.0` (Django `6.0`, tracking movies, series, seasons, specials, episodes, anime, books, custom lists, statistics, CSV & Netflix imports, Trakt PKCE / Simkl / MAL / AniList / Kitsu imports, Apprise notifications, OIDC/allauth, REST API) is preserved, plus:
 
 ### 1. Deep Silo Media Server Integration
 - **Silo-gated signup & authentication (`SILO_SIGNUP`):** Users can create accounts with a Silo API key while open registration stays off, sign in using their Silo password (with automatic password sync and API key scope renewal), and add household profiles from the same Silo account.
@@ -33,16 +34,17 @@ Everything from upstream Yamtrack (tracking movies, series, seasons, episodes, a
 - **Dynamic Silo home-screen rows & presets:** Pushes personalized taste rows (*For you*, *Because you watched…*, *Friends recommend*, *Best on server*, seasonal/occasion rows) and shared custom lists directly onto users' Silo start screens and library pages, with admin-configurable start-screen presets and poster overlay badges.
 
 ### 2. Personalized Discovery Engine ("Opdag") & Taste Model
-- **Local DuckDB catalog mirror:** Keeps a read-only local catalog of Silo titles enriched with TMDB, Trakt public popularity/co-watch stats, and **MovieLens 32M** ratings (GroupLens, University of Minnesota) so discovery pages load without waiting on Silo.
-- **Taste ranking & match percentages:** Scores every unwatched title in a user's accessible Silo libraries by directors, writers, cast, genres, themes, languages, countries, decades, friend ratings, and co-watch similarity — with *Surprise me*, multi-filter browsing, *Not interested* (synced with Silo), actor/director pages with follow alerts, and film-collection progress.
-- **Semantic mood search & AI mood tags (optional):** Embeds plots with `BAAI/bge-m3` and checks mood/theme tags via Cloudflare Workers AI (with configurable daily/monthly neuron budgets, AI Gateway support, and optional local `bge-m3` + `IBM Granite 4.0 H Micro` fallback when cloud allowance is exhausted, plus keyword fallbacks when AI is disabled).
+- **Local DuckDB `2.0.1` catalog mirror:** Keeps a read-only local catalog (`SCHEMA = 3`) of Silo titles enriched with TMDB, Trakt public popularity/co-watch stats, and **MovieLens 32M** ratings (GroupLens, University of Minnesota) using zonemap-ordered lexical/tag tables, BroadCF co-watch blending, and GenPage row-sequence optimization so discovery pages load without waiting on Silo.
+- **Taste ranking & match percentages:** Scores every unwatched title in a user's accessible Silo libraries by directors, writers, cast, genres, themes, languages, countries, decades, friend ratings, and co-watch similarity — with *Surprise me*, multi-filter browsing, AI prompt-driven custom lists, *Not interested* (synced with Silo), actor/director pages with follow alerts, and film-collection progress.
+- **Semantic mood search & AI mood tags (optional):** Embeds plots with `BAAI/bge-m3` (`q8`/binary vectors) fused with BM25 lexical search via Reciprocal Rank Fusion (RRF), and checks mood/theme tags via Cloudflare Workers AI (with configurable daily/monthly neuron budgets, AI Gateway support, opt-in `LOCAL_AI_FALLBACK`, and keyword fallbacks when AI is disabled).
 
 ### 3. Social, Friends & Year Wrapped
 - **Friends:** Friend requests, privacy toggle for activity visibility, friend profiles with taste-compatibility scores, *You both want to watch* intersections, collaborative lists, and friend title recommendations with personal notes.
-- **Year Wrapped & insights:** Shareable annual Wrapped page (estimated hours, films, episodes, streaks, biggest binge, favourite genres, language share, and book stats when connected to SiloBooks) alongside time-of-day and month-over-month statistics.
+- **Year Wrapped & insights:** Shareable annual Wrapped page (estimated hours, films, episodes, streaks, biggest binge, favourite genres, language share, and book stats when connected to Lantern Books) alongside time-of-day and month-over-month statistics.
 
-### 4. SiloBooks Companion Integration
-- Authenticated `/bridge/books/*` API (`SILOTRACK_BOOK_SECRET`) syncing audiobook and e-book listening/reading progress, wish lists (as *Planned* books), ratings, friends, recommendations, home *Listen or read* cards, and Wikidata/TMDB book-to-screen adaptation links.
+### 4. Lantern Books & Lantern TV Companion Integrations
+- Authenticated `/bridge/books/*` API (`LANTERN_BOOK_SECRET`, with fallback to `SILOTRACK_BOOK_SECRET`) syncing audiobook and e-book listening/reading progress, wish lists (as *Planned* books), ratings, friends, recommendations, home *Listen or read* cards, and Wikidata/TMDB book-to-screen adaptation links.
+- Authenticated `/api/app/v1/*` API (`APP_API_SECRET`, optional `ADMIN_API_SECRET`) serving the companion [lantern-tv](https://github.com/steffenbb/lantern-tv) apps, plus an optional `LANTERN_TV_DOWNLOAD_URL` onboarding callout.
 
 ### 5. Email, Web Push & Onboarding
 - **Resend email integration:** Weekly digest emails, friend request notifications, Silo permission reminders, and onboarding/password-reset emails with Resend delivery-webhook tracking.
@@ -58,13 +60,13 @@ Everything from upstream Yamtrack (tracking movies, series, seasons, episodes, a
 
 ## Quick Start (Docker)
 
-SiloTrack is published as `ghcr.io/steffenbb/silotrack` (`latest` follows `main`; releases are tagged `1.0.0`, `1.0`, `1`).
+Lantern Track is published as `ghcr.io/steffenbb/lantern-track` (`latest` follows `main`; releases are tagged `1.0.0`, `1.0`, `1`).
 
 1. **Download the Compose file and the anonymous `.env` template** into an empty directory:
 
    ```bash
-   curl -LO https://raw.githubusercontent.com/steffenbb/silotrack/main/docker-compose.yml
-   curl -L -o .env https://raw.githubusercontent.com/steffenbb/silotrack/main/.env.example
+   curl -LO https://raw.githubusercontent.com/steffenbb/lantern-track/main/docker-compose.yml
+   curl -L -o .env https://raw.githubusercontent.com/steffenbb/lantern-track/main/.env.example
    ```
 
    For PostgreSQL, use `docker-compose.postgres.yml` instead.
@@ -82,9 +84,9 @@ SiloTrack is published as `ghcr.io/steffenbb/silotrack` (`latest` follows `main`
    docker compose up -d
    ```
 
-   SiloTrack is then served on `http://localhost:8000`. See the [setup guide](docs/setup.md) for PostgreSQL, reverse proxies and troubleshooting; upstream options are also described in the [Yamtrack documentation](https://fuzzygrim.github.io/Yamtrack/).
+   Lantern Track is then served on `http://localhost:8000`. See the [setup guide](docs/setup.md) for PostgreSQL, reverse proxies and troubleshooting; upstream options are also described in the [Yamtrack documentation](https://fuzzygrim.github.io/Yamtrack/).
 
-To build the image yourself instead, run `docker build -t silotrack .` in a clone of this repository and replace the `image:` line in the Compose file with `silotrack`.
+To build the image yourself instead, run `docker build -t lantern-track .` in a clone of this repository and replace the `image:` line in the Compose file with `lantern-track`.
 
 ---
 
@@ -98,9 +100,10 @@ All settings are configured via environment variables — see [`.env.example`](.
 | **Branding** | `APP_NAME`, `SERVER_NAME`, `HIDDEN_MEDIA_TYPES`, `TRACK_TIME` | Custom app/server names and visible media types |
 | **Admin & Backup** | `ADMIN_ENABLED`, `ADMIN_USERNAMES`, `BACKUP_TOKEN` | Staff admin access and optional `GET /api/v1/backup/` token |
 | **Silo** | `SILO_URL`, `SILO_JELLYFIN_URL`, `SILO_SIGNUP`, `SILO_ONBOARDING`, `SILO_DANISH_LIBRARIES` | Silo server endpoints, signup/onboarding toggles, optional library IDs for Danish preset rows |
-| **Bridge** | `SILO_BRIDGE_SECRET`, `SILO_BRIDGE_STATUS_URL` | Shared secret and status URL for `silo-track-bridge` |
-| **SiloBooks** | `BOOKS_URL`, `SILOTRACK_BOOK_SECRET` | Companion audiobook/e-book app URL and shared secret |
-| **Discovery & AI** | `TMDB_API`, `TRAKT_CLIENT_ID`, `WORKER_ID`, `WORKER_API`, `WORKER_GATEWAY`, `WORKER_DAILY_NEURONS`, `WORKER_MONTHLY_USD`, `TAGS_SPRINT_DAY` | Metadata providers and optional Cloudflare Workers AI embeddings/tagging |
+| **Bridge** | `SILO_BRIDGE_SECRET`, `SILO_BRIDGE_STATUS_URL` | Shared secret and status URL for `lantern-bridge` |
+| **Lantern Books** | `BOOKS_URL`, `LANTERN_BOOK_SECRET` | Companion audiobook/e-book app URL and shared secret (`SILOTRACK_BOOK_SECRET` fallback supported) |
+| **Lantern TV** | `APP_API_SECRET`, `ADMIN_API_SECRET`, `LANTERN_TV_DOWNLOAD_URL` | Shared secrets for `/api/app/v1/` and optional onboarding download callout URL |
+| **Discovery & AI** | `TMDB_API`, `TRAKT_CLIENT_ID`, `WORKER_ID`, `WORKER_API`, `WORKER_GATEWAY`, `WORKER_DAILY_NEURONS`, `WORKER_MONTHLY_USD`, `LOCAL_AI_FALLBACK`, `TAGS_SPRINT_DAY` | Metadata providers and optional Cloudflare Workers AI embeddings/tagging |
 | **Email (Resend)** | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `MAIL_FROM`, `MAIL_REPLY_TO` | Transactional emails, weekly digests, and delivery webhooks |
 
 ### Customizing the FAQ
@@ -126,7 +129,7 @@ See [`docs/development.md`](docs/development.md) for Tailwind CSS builds, locali
 
 - **License:** [GNU Affero General Public License v3.0 (AGPL-3.0)](LICENSE).
 - **Upstream project:** [Yamtrack](https://github.com/FuzzyGrim/Yamtrack) by FuzzyGrim and contributors.
-- **Companion repositories:** [silo-track-bridge](https://github.com/steffenbb/silo-track-bridge) and [silobooks](https://github.com/steffenbb/silobooks) are also licensed under the AGPL-3.0.
+- **Companion repositories:** [lantern-bridge](https://github.com/steffenbb/lantern-bridge), [lantern-books](https://github.com/steffenbb/lantern-books), and [lantern-tv](https://github.com/steffenbb/lantern-tv) are also licensed under the AGPL-3.0.
 - **MovieLens data:** F. Maxwell Harper and Joseph A. Konstan (2015), *The MovieLens Datasets: History and Context*, ACM TiiS 5(4), GroupLens, University of Minnesota.
 - **Streaming provider data:** [JustWatch](https://www.justwatch.com/).
 <!-- --8<-- [end:docs-index-body] -->

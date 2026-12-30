@@ -1,11 +1,11 @@
-"""Sign in to SiloTrack with the Silo password.
+"""Sign in to Lantern Track with the Silo password.
 
 Accounts set up from a Silo login know their Silo username. This backend
 comes first: it asks Silo whether the password is right. If Silo accepts
-it, SiloTrack takes that password too, so the two never drift apart,
+it, Lantern Track takes that password too, so the two never drift apart,
 and while signed in to Silo it renews a key that stopped working or lacks
 the request and notification scopes. If Silo refuses or cannot be
-reached, the next backend checks the SiloTrack password as usual.
+reached, the next backend checks the Lantern Track password as usual.
 """
 
 import logging
@@ -34,7 +34,7 @@ class SiloPasswordBackend(ModelBackend):
         if user is None or not self.user_can_authenticate(user):
             return None
         # Accounts connected with an API key may not know their Silo login
-        # name yet; their SiloTrack username is the best guess
+        # name yet; their Lantern Track username is the best guess
         silo_username = user.silo_username or username
         try:
             with silo_onboard.SiloSession(silo_username, password) as session:

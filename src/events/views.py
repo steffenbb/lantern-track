@@ -133,7 +133,7 @@ def reload_calendar(request):
 def download_calendar(_, token: str):
     """Download the calendar as a iCalendar file."""
     try:
-        user = User.objects.get(token=token, is_active=True)
+        user = User.objects.get(calendar_token=token, is_active=True)
     except ObjectDoesNotExist:
         logger.warning("Could not process Calendar request: Invalid or inactive token")
         return HttpResponse(status=401)
@@ -149,7 +149,7 @@ def download_calendar(_, token: str):
 
     # Create iCalendar object
     cal = icalendar.Calendar()
-    cal.add("prodid", "-//SiloTrack//EN")
+    cal.add("prodid", "-//Lantern Track//EN")
     cal.add("version", "2.0")
 
     for release in releases:

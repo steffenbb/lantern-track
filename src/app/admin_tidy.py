@@ -9,7 +9,7 @@ import contextlib
 from django.contrib import admin
 from django.contrib.admin.exceptions import NotRegistered
 
-# Tables SiloTrack never uses: hidden media types and unused schedules
+# Tables Lantern Track never uses: hidden media types and unused schedules
 UNUSED = (
     ("app", "boardgame"),
     ("app", "book"),
@@ -108,7 +108,7 @@ class DanishTitles:
         return super().changeform_view(request, object_id, form_url, extra_context)
 
 
-# Tables too big for a dropdown on an edit page
+# Tables too big for a dropdown on an edit page (Item has ~28,000 rows)
 BIG_TABLES = {"app", "events", "lists"}
 
 

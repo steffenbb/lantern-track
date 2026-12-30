@@ -47,7 +47,7 @@ class BackupTests(DanishTestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn("silotrack-", response["Content-Disposition"])
+        self.assertIn("lantern-track-", response["Content-Disposition"])
         data = gzip.decompress(b"".join(response.streaming_content))
         copy = Path(self.dir) / "copy.sqlite3"
         copy.write_bytes(data)

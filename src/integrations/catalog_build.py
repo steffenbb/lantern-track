@@ -225,9 +225,10 @@ STOP = sorted(
         "været",
         "verden",
         "vil",
-    },
+    }
 )
-SCHEMA = 2  # bump when the tables change; older files are then not used
+SCHEMA = 3  # bump when the tables change; older files are then not used
+KEEP_PCA128 = os.environ.get("KEEP_PCA128", "").strip().lower() in {"1", "true", "yes"}
 
 LINKS_SLICE = 10_000
 LINKS_KEPT = 40  # TMDB's, Trakt's and MovieLens', taken in turn
@@ -249,6 +250,8 @@ TITLE_COLUMNS = {
     "overview": "VARCHAR",
     "title_da": "VARCHAR",
     "overview_da": "VARCHAR",
+    "original_title": "VARCHAR",
+    "logo": "VARCHAR",
     "added_at": "TIMESTAMPTZ",
     "image": "VARCHAR",
     "backdrop": "VARCHAR",
@@ -259,12 +262,17 @@ TITLE_COLUMNS = {
     "countries": "VARCHAR[]",
     "directors": "VARCHAR[][]",
     "cast": "VARCHAR[][]",
+    "brands": "VARCHAR[][]",  # [[brand id, name, logo, country]] (SiloTitle.brands)
     "recommends": "VARCHAR[]",
     "trakt_rating": "DOUBLE",
     "trakt_votes": "INTEGER",
     "trakt_watchers": "INTEGER",
     "trakt_plays": "INTEGER",
     "trakt_genres": "VARCHAR[]",
+    # Silo's IMDb and Rotten Tomatoes ratings (SiloTitle), for the catalog's sorts
+    "imdb_rating": "DOUBLE",
+    "rt_critics": "INTEGER",
+    "rt_audience": "INTEGER",
     "ml_rating": "DOUBLE",  # MovieLens' mean rating out of 10 (integrations.movielens)
     "ml_votes": "INTEGER",
     "ml_tags": "VARCHAR[]",
@@ -320,6 +328,9 @@ def build(source, out, memory_mb=128, threads=1):
             ).fetchone()[0],
             "links": con.execute("SELECT count(*) FROM links").fetchone()[0],
             "plots": con.execute("SELECT count(*) FROM title_plot").fetchone()[0],
+            "plots_q8": con.execute("SELECT count(*) FROM title_plot_q8").fetchone()[0],
+            "lexical_terms": con.execute("SELECT count(*) FROM lexical_idf").fetchone()[0],
+            "lexical_postings": con.execute("SELECT count(*) FROM title_lexical").fetchone()[0],
             "rated": con.execute("SELECT count(*) FROM title_ml").fetchone()[0],
             "cowatch": con.execute("SELECT count(*) FROM title_cw").fetchone()[0],
             "next": con.execute("SELECT count(*) FROM title_next").fetchone()[0],
@@ -349,8 +360,11 @@ def build(source, out, memory_mb=128, threads=1):
 
 
 def _plots(con, path):
-    """Plot vectors (integrations.plot_build) of the titles the model uses, and how they were shortened."""
+    """Plot vectors (integrations.plot_build) of the titles the model uses."""
     con.execute(f"CREATE TABLE title_plot (idx INTEGER, v FLOAT[{PLOT_DIMS}])")
+    con.execute(
+        "CREATE TABLE title_plot_q8 (idx INTEGER, scale FLOAT, q BLOB, bits BLOB)"
+    )
     con.execute(
         "CREATE TABLE plot_shorten (fitted INTEGER, mean BLOB, components BLOB)"
     )
@@ -358,17 +372,34 @@ def _plots(con, path):
         return
     con.execute(f"ATTACH {_quote(path)} AS plots (READ_ONLY)")
     try:
-        con.execute(
-            """
-            INSERT INTO title_plot
-            SELECT t.idx, p.v FROM plots.plots p JOIN titles t USING (content_id)
-            WHERE t.in_model ORDER BY t.idx
-            """,
-        )
-        has_shorten = con.execute(
-            "SELECT count(*) FROM information_schema.tables WHERE table_catalog = 'plots' AND table_name = 'shorten'",
-        ).fetchone()[0]
-        if has_shorten:
+        tables = {
+            r[0]
+            for r in con.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_catalog = 'plots'"
+            ).fetchall()
+        }
+        q8_count = 0
+        if "plots_q8" in tables:
+            con.execute(
+                """
+                INSERT INTO title_plot_q8
+                SELECT t.idx, p.scale, p.q, p.bits FROM plots.plots_q8 p JOIN titles t USING (content_id)
+                WHERE t.in_model ORDER BY t.idx
+                """,
+            )
+            q8_count = con.execute("SELECT count(*) FROM title_plot_q8").fetchone()[0]
+        # Retire legacy float32 PCA-128 tables when full-dim q8 is populated unless KEEP_PCA128 is set.
+        need_legacy = KEEP_PCA128 or q8_count == 0
+        if need_legacy and "plots" in tables:
+            con.execute(
+                """
+                INSERT INTO title_plot
+                SELECT t.idx, p.v FROM plots.plots p JOIN titles t USING (content_id)
+                WHERE t.in_model ORDER BY t.idx
+                """,
+            )
+        if need_legacy and "shorten" in tables:
             con.execute(
                 "INSERT INTO plot_shorten SELECT fitted, mean, components FROM plots.shorten"
             )
@@ -416,8 +447,36 @@ EVIDENCE_Z = 1.0  # one piece of evidence keeps a tag when the plot leans at lea
 EVIDENCE_SURE = 2  # this many pieces keep it whatever the plot says
 
 
+def _load_q8_matrix(con):
+    """Load (idxs, scales, q) from title_plot_q8 in this build connection, or None."""
+    import numpy as np
+
+    has_tbl = (
+        con.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_name = 'title_plot_q8'"
+        ).fetchone()[0]
+        > 0
+    )
+    if not has_tbl:
+        return None
+    found = con.execute(
+        "SELECT idx, scale, q FROM title_plot_q8 ORDER BY idx"
+    ).fetchall()
+    if not found:
+        return None
+    idxs = np.array([row[0] for row in found], dtype=np.int32)
+    scales = np.array([row[1] for row in found], dtype=np.float32)
+    q = np.stack([np.frombuffer(row[2], dtype=np.int8) for row in found])
+    return idxs, scales, q
+
+
 def _tags(con, path, checks_path, evidence=None):
     """title_tags: titles with a tag (integrations.tags), from their plot and other evidence.
+
+    Uses full-dim ``title_plot_q8`` (exact 1024-dim bge-m3 cosine similarity) when
+    available, skipping the PCA-128 ``_shorten()`` loss; otherwise falls back to
+    legacy ``title_plot``.
 
     z is how far above the tag's average a title's plot closeness is (None
     without a plot vector). keep says whether the title has the tag: z over
@@ -426,21 +485,27 @@ def _tags(con, path, checks_path, evidence=None):
     leaning that way (or no plot to go by) -- unless the language model was
     asked (checked) and said otherwise.
     """
+    import numpy as np
+
+    NOTES.pop("tags_mode", None)
     con.execute(
         "CREATE TABLE title_tags (idx INTEGER, tag VARCHAR, z FLOAT, keep BOOLEAN, checked BOOLEAN,"
         " picked BOOLEAN DEFAULT false)",
     )
     evidence = evidence or {}
+    q8_pack = None
+    has_legacy = False
     vectors = {}
-    if (
-        path
-        and os.path.exists(path)
-        and con.execute("SELECT count(*) FROM title_plot").fetchone()[0]
-    ):
-        with open(path, encoding="utf-8") as handle:
-            vectors = json.load(handle).get("tags") or {}
+    if path and os.path.exists(path):
+        q8_pack = _load_q8_matrix(con)
+        has_legacy = con.execute("SELECT count(*) FROM title_plot").fetchone()[0] > 0
+        if q8_pack is not None or has_legacy:
+            with open(path, encoding="utf-8") as handle:
+                vectors = json.load(handle).get("tags") or {}
     if not vectors and not evidence:
         return
+    if vectors:
+        NOTES["tags_mode"] = "q8_full_dim" if q8_pack is not None else "pca_128"
     con.execute(
         f"""
         CREATE TEMP TABLE title_words AS
@@ -454,38 +519,67 @@ def _tags(con, path, checks_path, evidence=None):
     low = 1.4  # integrations.tags.BORDER[0]: below this a title is far from the tag
     for tag in sorted(set(vectors) | set(evidence)):
         body = vectors.get(tag)
-        short = _shorten(con, body["v"]) if body else None
         words = list(evidence.get(tag) or ())
-        if short is None:
-            plot_z = (
-                "s AS (SELECT NULL::INTEGER AS idx, NULL::DOUBLE AS sim WHERE false), "
-            )
+        registered = False
+        short = None
+        if body and q8_pack is not None and len(body["v"]) == q8_pack[2].shape[1]:
+            idxs, scales, q = q8_pack
+            tv = np.asarray(body["v"], dtype=np.float32)
+            norm = float(np.linalg.norm(tv))
+            if norm > 1e-6:
+                tv = tv / norm
+            sims = np.empty(len(idxs), dtype=np.float32)
+            for s in range(0, len(idxs), 8_192):
+                e = min(s + 8_192, len(idxs))
+                sims[s:e] = (q[s:e].astype(np.float32) @ tv) * scales[s:e]
+            mean = float(np.mean(sims))
+            sd = float(np.std(sims))
+            if sd > 0.0:
+                z_vals = ((sims - mean) / sd).astype(np.float32)
+                con.register("tag_z", {"idx": idxs, "z": z_vals})
+                registered = True
+                z_cte = "z AS (SELECT idx, z::DOUBLE AS z FROM tag_z), "
+            else:
+                z_cte = "z AS (SELECT NULL::INTEGER AS idx, NULL::DOUBLE AS z WHERE false), "
         else:
-            plot_z = f"s AS (SELECT idx, array_inner_product(v, $short::FLOAT[{PLOT_DIMS}]) AS sim FROM title_plot), "
-        con.execute(
-            f"""
-            INSERT INTO title_tags (idx, tag, z, keep, checked)
-            WITH {plot_z}
-                 m AS (SELECT avg(sim) AS mean, stddev_pop(sim) AS sd FROM s),
-                 z AS (SELECT s.idx, (s.sim - m.mean) / m.sd AS z FROM s, m WHERE m.sd > 0),
-                 e AS (SELECT idx, len(list_intersect(words, $words::VARCHAR[])) AS n FROM title_words
-                       WHERE len($words::VARCHAR[]) > 0 AND list_has_any(words, $words::VARCHAR[]))
-            SELECT t.idx, $tag, z.z::FLOAT,
-                   coalesce(z.z >= $bar, false)
-                   OR coalesce(e.n, 0) >= {EVIDENCE_SURE}
-                   OR (coalesce(e.n, 0) >= 1 AND (z.z IS NULL OR z.z >= {EVIDENCE_Z})),
-                   false
-            FROM titles t LEFT JOIN z USING (idx) LEFT JOIN e USING (idx)
-            WHERE z.z >= $low OR e.n > 0
-            """,
-            {
-                **({"short": short} if short is not None else {}),
-                "tag": tag,
-                "words": words,
-                "low": low,
-                "bar": float((body or {}).get("z", 2.0)),
-            },
-        )
+            short = _shorten(con, body["v"]) if (body and has_legacy) else None
+            if short is None:
+                z_cte = (
+                    "z AS (SELECT NULL::INTEGER AS idx, NULL::DOUBLE AS z WHERE false), "
+                )
+            else:
+                z_cte = (
+                    f"s AS (SELECT idx, array_inner_product(v, $short::FLOAT[{PLOT_DIMS}]) AS sim FROM title_plot), "
+                    "m AS (SELECT avg(sim) AS mean, stddev_pop(sim) AS sd FROM s), "
+                    "z AS (SELECT s.idx, (s.sim - m.mean) / m.sd AS z FROM s, m WHERE m.sd > 0), "
+                )
+        try:
+            con.execute(
+                f"""
+                INSERT INTO title_tags (idx, tag, z, keep, checked)
+                WITH {z_cte}
+                     e AS (SELECT idx, len(list_intersect(words, $words::VARCHAR[])) AS n FROM title_words
+                           WHERE len($words::VARCHAR[]) > 0 AND list_has_any(words, $words::VARCHAR[]))
+                SELECT t.idx, $tag, z.z::FLOAT,
+                       coalesce(z.z >= $bar, false)
+                       OR coalesce(e.n, 0) >= {EVIDENCE_SURE}
+                       OR (coalesce(e.n, 0) >= 1 AND (z.z IS NULL OR z.z >= {EVIDENCE_Z})),
+                       false
+                FROM titles t LEFT JOIN z USING (idx) LEFT JOIN e USING (idx)
+                WHERE z.z >= $low OR e.n > 0
+                """,
+                {
+                    **({"short": short} if short is not None else {}),
+                    "tag": tag,
+                    "words": words,
+                    "low": low,
+                    "bar": float((body or {}).get("z", 2.0)),
+                },
+            )
+        finally:
+            if registered:
+                con.unregister("tag_z")
+    del q8_pack
     con.execute("DROP TABLE title_words")
     if checks_path and os.path.exists(checks_path):
         with open(checks_path, encoding="utf-8") as handle:
@@ -499,7 +593,9 @@ def _tags(con, path, checks_path, evidence=None):
             con.execute(
                 "CREATE TEMP TABLE checks (content_id VARCHAR, tag VARCHAR, yes BOOLEAN)"
             )
-            con.executemany("INSERT INTO checks VALUES (?, ?, ?)", rows)
+            getattr(con, "complete", lambda: None)()
+            with con.appender("checks") as appender:
+                appender.append_rows(rows)
             con.execute(
                 """
                 UPDATE title_tags SET keep = c.yes, checked = true
@@ -518,6 +614,11 @@ def _tags(con, path, checks_path, evidence=None):
                 """,
             )
             con.execute("DROP TABLE checks")
+    # Order by (tag, idx) so DuckDB 2.0 min-max zonemaps prune row groups on IN filters
+    con.execute("CREATE TEMP TABLE tags_sorted AS SELECT * FROM title_tags ORDER BY tag, idx")
+    con.execute("DROP TABLE title_tags")
+    con.execute("CREATE TABLE title_tags AS SELECT * FROM tags_sorted")
+    con.execute("DROP TABLE tags_sorted")
 
 
 # TMDB names some series genres as two of the films' ("Action & Adventure"): a
@@ -626,6 +727,10 @@ def _watched_next(con, path):
 COLD_LEARN = 40_000  # titles with a plot and a place on the co-watch map to learn from (a sample)
 COLD_MIN = 2_000  # fewer: too little to learn from
 COLD_RIDGE = 10.0
+COLD_Q8_ALPHAS = (1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0)
+BROADCF_ENH = 512  # deterministic ReLU enhancement nodes for BroadCF nonlinear layer
+BROADCF_ALPHAS = (0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0)
+BROADCF_SEED = 42
 COLD_FIT = 0.35  # the mean cosine on titles held out it must reach to be used
 COLD_TRUST = (
     0.7  # a placed-by-plot title counts this much of one placed by who watches it
@@ -634,64 +739,248 @@ COLD_BLOCK = 20_000
 NOTES = {}  # what the last build found out, for its info
 
 
-def _cold_cowatch(con):
-    """Place the titles nobody links to on the co-watch map by their plots (CB2CF).
+def _decode_q8(found_q, found_scale):
+    """Dequantize a DuckDB BLOB column of int8 vectors into float32 (N, D)."""
+    import numpy as np
 
-    A ridge regression from a title's plot vector to its place on the map,
-    learnt on the titles that have both; it then places the titles that have
-    a plot but too few links (new, little-known), at COLD_TRUST of the
-    weight, so "watched like you" reaches them too. Checked on a tenth held
-    out: used only when it gets near enough (COLD_FIT).
+    q = np.stack([np.frombuffer(blob, dtype=np.int8) for blob in found_q])
+    return q.astype(np.float32) * found_scale.astype(np.float32)[:, None]
+
+
+def _broadcf_basis(dim, nodes=BROADCF_ENH, seed=BROADCF_SEED):
+    """Deterministic random projection (W_enh, b_enh) for BroadCF enhancement nodes."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    # Input plot vectors are unit-norm, so std=1.0 yields O(1) pre-activations at any dim.
+    w_enh = rng.normal(0.0, 1.0, size=(dim, nodes)).astype(np.float32)
+    b_enh = rng.normal(0.0, 0.1, size=(1, nodes)).astype(np.float32)
+    return w_enh, b_enh
+
+
+def _broadcf_features(raw_x, w_enh, b_enh):
+    """Concatenate linear features, scaled ReLU enhancement nodes, and bias column."""
+    import numpy as np
+
+    enh = np.maximum(0.0, raw_x @ w_enh + b_enh) / np.sqrt(max(w_enh.shape[1], 1))
+    ones = np.ones((len(raw_x), 1), dtype=np.float32)
+    return np.hstack([raw_x, enh, ones])
+
+
+def _cold_cowatch(con):
+    """Place the titles nobody links to on the co-watch map by their plots (CB2CF / BroadCF).
+
+    Benchmarks legacy PCA-128 (``title_plot``), linear full-dim ``title_plot_q8``
+    (``q8_1024``), and BroadCF nonlinear enhancement (``broadcf_q8``) on the same
+    10% held-out CV split and selects whichever achieves the highest held-out
+    cosine fit. Used only when the winning score reaches ``COLD_FIT``.
     """
     import numpy as np
 
     NOTES.pop("cold", None)
-    found = con.execute(
-        f"SELECT p.v AS x, w.v AS y FROM title_plot p JOIN title_cw w USING (idx) USING SAMPLE {COLD_LEARN} ROWS",
-    ).fetchnumpy()
-    if len(found["x"]) < COLD_MIN:
+    has_q8 = (
+        con.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_schema = 'main' AND table_name = 'title_plot_q8'"
+        ).fetchone()[0]
+        > 0
+        and con.execute("SELECT count(*) FROM title_plot_q8").fetchone()[0] > 0
+    )
+    has_128 = con.execute("SELECT count(*) FROM title_plot").fetchone()[0] > 0
+    if not has_128 and not has_q8:
         return
-    x = np.stack(found["x"]).astype(np.float32)
-    y = np.stack(found["y"]).astype(np.float32)
-    del found
-    x = np.hstack([x, np.ones((len(x), 1), dtype=np.float32)])
-    held = np.arange(len(x)) % 10 == 0
 
-    def fit(rows):
-        a = x[rows]
-        return np.linalg.solve(
-            a.T @ a + COLD_RIDGE * np.eye(a.shape[1], dtype=np.float32), a.T @ y[rows]
-        )
+    if has_128 and has_q8:
+        sample = con.execute(
+            f"SELECT p.v AS x128, q.q AS xq, q.scale AS xs, w.v AS y "
+            f"FROM title_plot p JOIN title_plot_q8 q USING (idx) JOIN title_cw w USING (idx) "
+            f"USING SAMPLE {COLD_LEARN} ROWS"
+        ).fetchnumpy()
+        n = len(sample["y"])
+    elif has_q8:
+        sample = con.execute(
+            f"SELECT q.q AS xq, q.scale AS xs, w.v AS y "
+            f"FROM title_plot_q8 q JOIN title_cw w USING (idx) "
+            f"USING SAMPLE {COLD_LEARN} ROWS"
+        ).fetchnumpy()
+        n = len(sample["y"])
+    else:
+        sample = con.execute(
+            f"SELECT p.v AS x128, w.v AS y "
+            f"FROM title_plot p JOIN title_cw w USING (idx) "
+            f"USING SAMPLE {COLD_LEARN} ROWS"
+        ).fetchnumpy()
+        n = len(sample["y"])
 
-    def cosine(w, rows):
-        guess = x[rows] @ w
+    if n < COLD_MIN:
+        return
+    y = np.stack(sample["y"]).astype(np.float32)
+    held = np.arange(n) % 10 == 0
+    train = ~held
+
+    def eval_cosine(x_mat, weights, rows):
+        guess = x_mat[rows] @ weights
         guess /= np.maximum(np.linalg.norm(guess, axis=1, keepdims=True), 1e-9)
         return float(np.mean(np.sum(guess * y[rows], axis=1)))
 
-    score = cosine(fit(~held), held)
+    fit_128 = None
+    x128 = None
+    if has_128:
+        x128 = np.hstack(
+            [
+                np.stack(sample["x128"]).astype(np.float32),
+                np.ones((n, 1), dtype=np.float32),
+            ]
+        )
+        a64 = x128[train].astype(np.float64)
+        y64 = y[train].astype(np.float64)
+        eye128 = np.eye(a64.shape[1], dtype=np.float64)
+        eye128[-1, -1] = 0.0  # do not shrink the intercept (match fit_1024)
+        w128 = np.linalg.solve(
+            a64.T @ a64 + COLD_RIDGE * eye128,
+            a64.T @ y64,
+        ).astype(np.float32)
+        fit_128 = eval_cosine(x128, w128, held)
+        del a64, y64, eye128, w128
+
+    fit_1024 = None
+    best_alpha_q8 = COLD_Q8_ALPHAS[0]
+    fit_broadcf = None
+    best_alpha_broadcf = BROADCF_ALPHAS[0]
+    w_enh = None
+    b_enh = None
+    raw_q = None
+    xq = None
+    if has_q8:
+        raw_q = _decode_q8(sample["xq"], sample["xs"])
+        xq = np.hstack([raw_q, np.ones((n, 1), dtype=np.float32)])
+        a64 = xq[train].astype(np.float64)
+        y64 = y[train].astype(np.float64)
+        ata = a64.T @ a64
+        aty = a64.T @ y64
+        del a64, y64
+        eye = np.eye(ata.shape[0], dtype=np.float64)
+        eye[-1, -1] = 0.0  # do not shrink the intercept
+        for alpha in COLD_Q8_ALPHAS:
+            w_cand = np.linalg.solve(ata + alpha * eye, aty).astype(np.float32)
+            sc = eval_cosine(xq, w_cand, held)
+            if fit_1024 is None or sc > fit_1024:
+                fit_1024 = sc
+                best_alpha_q8 = alpha
+        del ata, aty, eye
+
+        # BroadCF nonlinear enhancement: [X_raw, ReLU(X_raw W_e + b_e), 1]
+        w_enh, b_enh = _broadcf_basis(raw_q.shape[1])
+        xb = _broadcf_features(raw_q, w_enh, b_enh)
+        b64 = xb[train].astype(np.float64)
+        y64 = y[train].astype(np.float64)
+        btb = b64.T @ b64
+        bty = b64.T @ y64
+        del b64, y64
+        eye_b = np.eye(btb.shape[0], dtype=np.float64)
+        eye_b[-1, -1] = 0.0
+        for alpha in BROADCF_ALPHAS:
+            wb_cand = np.linalg.solve(btb + alpha * eye_b, bty).astype(np.float32)
+            sc = eval_cosine(xb, wb_cand, held)
+            if fit_broadcf is None or sc > fit_broadcf:
+                fit_broadcf = sc
+                best_alpha_broadcf = alpha
+        del btb, bty, eye_b, xb
+    del sample
+
+    candidates = []
+    if fit_128 is not None:
+        candidates.append(("pca_128", fit_128, COLD_RIDGE))
+    if fit_1024 is not None:
+        candidates.append(("q8_1024", fit_1024, best_alpha_q8))
+    if fit_broadcf is not None:
+        candidates.append(("broadcf_q8", fit_broadcf, best_alpha_broadcf))
+    mode, chosen_score, chosen_alpha = max(candidates, key=lambda c: c[1])
     NOTES["cold"] = {
-        "learnt_from": len(x),
-        "held_out_fit": round(score, 3),
+        "learnt_from": n,
+        "mode": mode,
+        "alpha": chosen_alpha,
+        "fit_128": round(fit_128, 3) if fit_128 is not None else None,
+        "fit_1024": round(fit_1024, 3) if fit_1024 is not None else None,
+        "fit_broadcf": round(fit_broadcf, 3) if fit_broadcf is not None else None,
+        "broadcf_alpha": best_alpha_broadcf if fit_broadcf is not None else None,
+        "broadcf_enh": BROADCF_ENH if fit_broadcf is not None else None,
+        "held_out_fit": round(chosen_score, 3),
         "placed": 0,
     }
-    if score < COLD_FIT:
+    if chosen_score < COLD_FIT:
         return
-    weights = fit(np.ones(len(x), dtype=bool))
+
+    use_q8 = mode in ("q8_1024", "broadcf_q8")
+    use_broadcf = mode == "broadcf_q8"
+    if use_broadcf:
+        del x128, xq
+        xb_full = _broadcf_features(raw_q, w_enh, b_enh)
+        del raw_q
+        xb64 = xb_full.astype(np.float64)
+        y64 = y.astype(np.float64)
+        ata_full = xb64.T @ xb64
+        aty_full = xb64.T @ y64
+        del xb_full, xb64, y64
+        eye = np.eye(ata_full.shape[0], dtype=np.float64)
+        eye[-1, -1] = 0.0
+        weights = np.linalg.solve(ata_full + best_alpha_broadcf * eye, aty_full).astype(
+            np.float32
+        )
+        del ata_full, aty_full, eye
+        src_table = "title_plot_q8"
+        select_cols = "p.idx, p.q, p.scale"
+    elif use_q8:
+        del x128, raw_q
+        xq64 = xq.astype(np.float64)
+        y64 = y.astype(np.float64)
+        ata_full = xq64.T @ xq64
+        aty_full = xq64.T @ y64
+        del xq, xq64, y64
+        eye = np.eye(ata_full.shape[0], dtype=np.float64)
+        eye[-1, -1] = 0.0
+        weights = np.linalg.solve(ata_full + best_alpha_q8 * eye, aty_full).astype(
+            np.float32
+        )
+        del ata_full, aty_full, eye
+        src_table = "title_plot_q8"
+        select_cols = "p.idx, p.q, p.scale"
+    else:
+        del xq, raw_q
+        x128_64 = x128.astype(np.float64)
+        y64 = y.astype(np.float64)
+        eye128 = np.eye(x128_64.shape[1], dtype=np.float64)
+        eye128[-1, -1] = 0.0  # do not shrink the intercept (match fit_1024)
+        weights = np.linalg.solve(
+            x128_64.T @ x128_64 + COLD_RIDGE * eye128,
+            x128_64.T @ y64,
+        ).astype(np.float32)
+        del x128, x128_64, y64, eye128
+        src_table = "title_plot"
+        select_cols = "p.idx, p.v"
+
     dims = y.shape[1]
-    top = con.execute("SELECT coalesce(max(idx), -1) FROM title_plot").fetchone()[0]
+    top = con.execute(f"SELECT coalesce(max(idx), -1) FROM {src_table}").fetchone()[0]
     placed = 0
     for low in range(0, top + 1, COLD_BLOCK):
         cold = con.execute(
-            """
-            SELECT p.idx, p.v FROM title_plot p ANTI JOIN title_cw w USING (idx)
+            f"""
+            SELECT {select_cols} FROM {src_table} p ANTI JOIN title_cw w USING (idx)
             WHERE p.idx >= ? AND p.idx < ?
             """,
             [low, low + COLD_BLOCK],
         ).fetchnumpy()
         if not len(cold["idx"]):
             continue
-        a = np.stack(cold["v"]).astype(np.float32)
-        guess = np.hstack([a, np.ones((len(a), 1), dtype=np.float32)]) @ weights
+        if use_q8:
+            a = _decode_q8(cold["q"], cold["scale"])
+        else:
+            a = np.stack(cold["v"]).astype(np.float32)
+        if use_broadcf:
+            feats = _broadcf_features(a, w_enh, b_enh)
+        else:
+            feats = np.hstack([a, np.ones((len(a), 1), dtype=np.float32)])
+        guess = feats @ weights
         guess /= np.maximum(np.linalg.norm(guess, axis=1, keepdims=True), 1e-9)
         guess *= COLD_TRUST
         block = {
@@ -779,6 +1068,172 @@ def _series_stick(con):
     )
 
 
+LEXICAL_COMMON = 0.40
+LEXICAL_BM25_K1 = 1.2
+LEXICAL_BM25_B = 0.75
+LEXICAL_PATTERN = "[a-z0-9æøåäöüéè]{3,}"
+
+
+def _lexical(con):
+    """Build sparse BM25 lexical tables ordered by (term, idx) for DuckDB 2.0 zonemap pruning."""
+    stem = _stem_sql("tok")
+    con.execute("CREATE TABLE title_lexical (idx INTEGER, term VARCHAR, tf FLOAT)")
+    con.execute("CREATE TABLE lexical_idf (term VARCHAR, idf FLOAT)")
+    total = con.execute("SELECT count(*) FROM titles").fetchone()[0]
+    if not total:
+        return
+    con.execute("CREATE TABLE scratch.lex_occ (idx INTEGER, term VARCHAR, w DOUBLE)")
+    # Titles (English, Danish, original): weight 3.0
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, 3.0
+        FROM (
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(
+                    lower(coalesce(title, '') || ' ' || coalesce(title_da, '') || ' ' || coalesce(original_title, '')),
+                    '{LEXICAL_PATTERN}'
+                ),
+                lambda x: NOT list_contains($stop, x)
+            )) AS tok
+            FROM titles
+        )
+        """,
+        {"stop": STOP},
+    )
+    # Keywords & MovieLens tags: weight 2.2
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, 2.2
+        FROM (
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(
+                    lower(array_to_string(coalesce(keywords[1:{KEYWORDS_KEPT}], []), ' ') || ' ' ||
+                          array_to_string(coalesce(ml_tags, []), ' ')),
+                    '{LEXICAL_PATTERN}'
+                ),
+                lambda x: NOT list_contains($stop, x)
+            )) AS tok
+            FROM titles
+        )
+        """,
+        {"stop": STOP},
+    )
+    # Kept title_tags (key + tokens): weight 2.0
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, 2.0
+        FROM (
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(lower(tag), '{LEXICAL_PATTERN}'),
+                lambda x: NOT list_contains($stop, x)
+            )) AS tok
+            FROM title_tags WHERE keep
+        )
+        """,
+        {"stop": STOP},
+    )
+    # Directors (2.2) & top-6 cast (1.6)
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, CASE WHEN role = 'd' THEN 2.2 ELSE 1.6 END
+        FROM (
+            SELECT idx, role, unnest(list_filter(
+                regexp_extract_all(lower(coalesce(name, '')), '{LEXICAL_PATTERN}'),
+                lambda x: NOT list_contains($stop, x)
+            )) AS tok
+            FROM title_people WHERE role = 'd' OR (role = 'c' AND pos <= {len(CAST_WEIGHTS)})
+        )
+        """,
+        {"stop": STOP},
+    )
+    # Genres: weight 1.2
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, 1.2
+        FROM (
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(
+                    lower(array_to_string(coalesce(genres, []), ' ')),
+                    '{LEXICAL_PATTERN}'
+                ),
+                lambda x: NOT list_contains($stop, x)
+            )) AS tok
+            FROM titles
+        )
+        """,
+        {"stop": STOP},
+    )
+    # Overviews (English & Danish, first 60 tokens each): weight 1.0
+    con.execute(
+        f"""
+        INSERT INTO scratch.lex_occ
+        SELECT idx, {stem}, 1.0
+        FROM (
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(lower(coalesce(overview, '')), '{LEXICAL_PATTERN}'),
+                lambda x: NOT list_contains($stop, x)
+            )[1:60]) AS tok
+            FROM titles
+            UNION ALL
+            SELECT idx, unnest(list_filter(
+                regexp_extract_all(lower(coalesce(overview_da, '')), '{LEXICAL_PATTERN}'),
+                lambda x: NOT list_contains($stop, x)
+            )[1:60]) AS tok
+            FROM titles
+        )
+        """,
+        {"stop": STOP},
+    )
+    con.execute(
+        """
+        CREATE TABLE scratch.lex_raw AS
+        SELECT idx, term, sum(w) AS raw_tf
+        FROM scratch.lex_occ
+        WHERE length(term) >= 3
+        GROUP BY idx, term
+        """
+    )
+    con.execute("DROP TABLE scratch.lex_occ")
+    max_df = max(2, int(total * LEXICAL_COMMON))
+    con.execute(
+        f"""
+        INSERT INTO lexical_idf
+        SELECT term, ln(1.0 + ({total} - df + 0.5) / (df + 0.5))::FLOAT AS idf
+        FROM (
+            SELECT term, count(*) AS df FROM scratch.lex_raw GROUP BY term
+        )
+        WHERE df >= 1 AND df <= {max_df}
+        ORDER BY term
+        """
+    )
+    con.execute(
+        """
+        CREATE TABLE scratch.lex_dl AS
+        SELECT idx, sum(raw_tf) AS dl FROM scratch.lex_raw GROUP BY idx
+        """
+    )
+    avgdl = con.execute("SELECT coalesce(avg(dl), 1.0) FROM scratch.lex_dl").fetchone()[0]
+    con.execute(
+        f"""
+        INSERT INTO title_lexical
+        SELECT r.idx, r.term,
+               ((r.raw_tf * ({LEXICAL_BM25_K1} + 1.0))
+                / (r.raw_tf + {LEXICAL_BM25_K1} * (1.0 - {LEXICAL_BM25_B} + {LEXICAL_BM25_B} * d.dl / greatest({avgdl}, 1.0))))::FLOAT AS tf
+        FROM scratch.lex_raw r
+        JOIN lexical_idf i USING (term)
+        JOIN scratch.lex_dl d USING (idx)
+        ORDER BY r.term, r.idx
+        """
+    )
+    con.execute("DROP TABLE scratch.lex_dl")
+    con.execute("DROP TABLE scratch.lex_raw")
+
+
 def _build(con, source, meta, scratch):
     chunks = sorted(
         name
@@ -803,6 +1258,9 @@ def _build(con, source, meta, scratch):
     )
     con.execute(
         "CREATE TABLE title_people (idx INTEGER, role VARCHAR, pos INTEGER, person VARCHAR, name VARCHAR)"
+    )
+    con.execute(
+        "CREATE TABLE title_brands (idx INTEGER, pos INTEGER, brand VARCHAR, name VARCHAR, logo VARCHAR, country VARCHAR)"
     )
     con.execute(
         "CREATE TABLE scratch.recommends (idx INTEGER, pos INTEGER, mkey VARCHAR)"
@@ -849,6 +1307,14 @@ def _build(con, source, meta, scratch):
         )
         con.execute(
             f"""
+            INSERT INTO title_brands
+            SELECT idx, generate_subscripts(brands, 1), unnest(brands)[1], unnest(brands)[2],
+                   unnest(brands)[3], coalesce(unnest(brands)[4], '')
+            FROM titles WHERE idx >= {low} AND idx < {high} AND len(coalesce(brands, [])) > 0
+            """,
+        )
+        con.execute(
+            f"""
             INSERT INTO scratch.recommends
             SELECT idx, generate_subscripts(recommends, 1), unnest(recommends)
             FROM read_json({_quote(os.path.join(source, name))}, format = 'newline_delimited',
@@ -879,6 +1345,7 @@ def _build(con, source, meta, scratch):
     # instead of 35. They still put titles on shelves and in filters.
     _plots(con, meta.get("plots"))
     _tags(con, meta.get("tags"), meta.get("tag_checks"), meta.get("tag_evidence"))
+    _lexical(con)
     con.execute(
         f"""
         INSERT INTO scratch.parts

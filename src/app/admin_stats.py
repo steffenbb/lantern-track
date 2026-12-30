@@ -181,7 +181,7 @@ def statistics_view(request):
         "activity": _activity(since),
         "activity_days": ACTIVITY_DAYS,
     }
-    return TemplateResponse(request, "admin/silotrack_statistics.html", context)
+    return TemplateResponse(request, "admin/lantern_track_statistics.html", context)
 
 
 BRIDGE_MODE_LABELS = {
@@ -256,7 +256,7 @@ def now_watching_view(request):
         "bridge_known": bridge is not None,
         "bridge_configured": bool(settings.SILO_BRIDGE_STATUS_URL),
     }
-    return TemplateResponse(request, "admin/silotrack_now_watching.html", context)
+    return TemplateResponse(request, "admin/lantern_track_now_watching.html", context)
 
 
 FAILED_TASK_HOURS = 24
@@ -565,14 +565,14 @@ def _threads():
 
 
 def _books_state():
-    """SiloBooks: its own health answer, and what the bridge holds here."""
+    """Lantern Books: its own health answer, and what the bridge holds here."""
     from app.models import Adaptation, BookAuthor, BookLink, BookReader
     from integrations import book_home
 
     week = timezone.now() - timedelta(days=7)
     return {
-        "configured": bool(settings.SILOTRACK_BOOK_SECRET),
-        "health": book_home.health() if settings.SILOTRACK_BOOK_SECRET else None,
+        "configured": bool(settings.LANTERN_BOOK_SECRET),
+        "health": book_home.health() if settings.LANTERN_BOOK_SECRET else None,
         "readers": BookReader.objects.count(),
         "readers_week": BookReader.objects.filter(last_seen__gte=week).count(),
         "links": BookLink.objects.count(),
@@ -594,13 +594,13 @@ def health_view(request):
             request,
             _("Checking every Silo key now. Reload the page in a minute."),
         )
-        return redirect("admin:silotrack_health")
+        return redirect("admin:lantern_track_health")
     if request.method == "POST" and request.POST.get("action") == "evaluate_taste":
         tasks.taste_model_evaluate.delay()
         messages.success(
             request, _("Checking the suggestions now. Reload the page in a minute.")
         )
-        return redirect("admin:silotrack_health")
+        return redirect("admin:lantern_track_health")
 
     user_model = get_user_model()
     usernames = dict(user_model.objects.values_list("id", "username"))
@@ -692,7 +692,7 @@ def health_view(request):
     context["taste"] = _taste_stats()
     context["slow_pages"] = timing.slowest()
     context["slow_ms"] = timing.SLOW_MS
-    return TemplateResponse(request, "admin/silotrack_health.html", context)
+    return TemplateResponse(request, "admin/lantern_track_health.html", context)
 
 
 def _taste_stats():
@@ -860,8 +860,8 @@ def overview_languages():
             FROM c.titles WHERE coalesce(overview, '') <> ''
         ), n AS (
             SELECT popular,
-                   len(list_filter(words, x -> list_contains(strs($da), x))) AS da,
-                   len(list_filter(words, x -> list_contains(strs($en), x))) AS en
+                   len(list_filter(words, lambda x: list_contains(strs($da), x))) AS da,
+                   len(list_filter(words, lambda x: list_contains(strs($en), x))) AS en
             FROM w
         )
         SELECT popular, count(*) FILTER (WHERE da > en), count(*) FILTER (WHERE en > da), count(*)
@@ -955,7 +955,7 @@ def users_view(request):
         back = request.POST.get("next", "")
         if back and url_has_allowed_host_and_scheme(back, {request.get_host()}):
             return redirect(back)
-        return redirect("admin:silotrack_users")
+        return redirect("admin:lantern_track_users")
 
     from integrations import silo_health
 
@@ -1008,7 +1008,7 @@ def users_view(request):
         "only_in_silo": only_in_silo,
         "invitations": overview["invitations"] if overview else [],
     }
-    return TemplateResponse(request, "admin/silotrack_users.html", context)
+    return TemplateResponse(request, "admin/lantern_track_users.html", context)
 
 
 def _apply_user_action(user, action):
@@ -1099,7 +1099,7 @@ def database_view(request):
         "title": "Database",
         "sections": admin_tidy.sections(),
     }
-    return TemplateResponse(request, "admin/silotrack_database.html", context)
+    return TemplateResponse(request, "admin/lantern_track_database.html", context)
 
 
 LINK_EXPIRY_WARNING = timedelta(days=2)
@@ -1134,12 +1134,12 @@ def dashboard_context(request):  # noqa: ARG001
     if manager is None:
         flag(
             "Intet Silo-administratorlogin gemt: der kan ikke oprettes brugere.",
-            "silotrack_silo_connection",
+            "lantern_track_silo_connection",
         )
     elif manager.last_error:
         flag(
             f"Silo-administratorlogin fejlede sidst: {manager.last_error}",
-            "silotrack_silo_connection",
+            "lantern_track_silo_connection",
             "bad",
         )
     states = silo_health.key_states(connected)
@@ -1147,15 +1147,17 @@ def dashboard_context(request):  # noqa: ARG001
         1 for s in states.values() if s and s["state"] in ("rejected", "missing")
     )
     if bad_keys:
-        flag(f"{bad_keys} Silo-nøgle(r) virker ikke.", "silotrack_health", "bad")
+        flag(f"{bad_keys} Silo-nøgle(r) virker ikke.", "lantern_track_health", "bad")
     sync_errors = sum(1 for user in connected if user.silo_last_error)
     if sync_errors:
-        flag(f"{sync_errors} bruger(e) har synkroniseringsfejl.", "silotrack_health")
+        flag(
+            f"{sync_errors} bruger(e) har synkroniseringsfejl.", "lantern_track_health"
+        )
     backup = silo_health.last_backup()
     if backup is None:
-        flag("Ingen backup registreret endnu.", "silotrack_health")
+        flag("Ingen backup registreret endnu.", "lantern_track_health")
     elif backup["stale"]:
-        flag("Ingen backup i over 36 timer.", "silotrack_health", "bad")
+        flag("Ingen backup i over 36 timer.", "lantern_track_health", "bad")
     failed = (
         TaskResult.objects.filter(
             status="FAILURE",
@@ -1165,7 +1167,7 @@ def dashboard_context(request):  # noqa: ARG001
         .count()
     )
     if failed:
-        flag(f"{failed} baggrundsjob fejlede det seneste døgn.", "silotrack_health")
+        flag(f"{failed} baggrundsjob fejlede det seneste døgn.", "lantern_track_health")
     expiring = links.filter(
         first_opened_at__isnull=True,
         expires_at__lt=now + LINK_EXPIRY_WARNING,
@@ -1173,7 +1175,7 @@ def dashboard_context(request):  # noqa: ARG001
     if expiring:
         flag(
             f"{expiring} velkomstlink(s) udløber snart uden at være åbnet.",
-            "silotrack_links",
+            "lantern_track_links",
         )
 
     return {
@@ -1181,22 +1183,22 @@ def dashboard_context(request):  # noqa: ARG001
             {
                 "label": "Aktive brugere",
                 "value": users.count(),
-                "url": reverse("admin:silotrack_users"),
+                "url": reverse("admin:lantern_track_users"),
             },
             {
                 "label": "Forbundet til Silo",
                 "value": len(connected),
-                "url": reverse("admin:silotrack_users"),
+                "url": reverse("admin:lantern_track_users"),
             },
             {
                 "label": "Set i dag",
                 "value": watched_today,
-                "url": reverse("admin:silotrack_statistics"),
+                "url": reverse("admin:lantern_track_statistics"),
             },
             {
                 "label": "Aktive velkomstlinks",
                 "value": links.count(),
-                "url": reverse("admin:silotrack_links"),
+                "url": reverse("admin:lantern_track_links"),
             },
         ],
         "attention": attention,

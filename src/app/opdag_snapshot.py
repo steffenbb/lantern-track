@@ -115,9 +115,15 @@ def made_at(user):
 
 def _live_marks(user):
     """(tracked, seen, planned, scores) from the database: a few cheap queries."""
+    tracked, seen, planned, scores, _dropped = _live_state(user)
+    return tracked, seen, planned, scores
+
+
+def _live_state(user):
+    """(tracked, seen, planned, scores, dropped) from the database."""
     from app.models import TV, Movie, Status
 
-    tracked, seen, planned, scores = set(), set(), set(), {}
+    tracked, seen, planned, scores, dropped = set(), set(), set(), {}, set()
     for model, media_type in ((Movie, "movie"), (TV, "tv")):
         for media_id, status, score in model.objects.filter(
             user=user, item__source="tmdb"
@@ -126,11 +132,24 @@ def _live_marks(user):
             tracked.add(key)
             if status == Status.PLANNING.value:
                 planned.add(key)
-            elif status != Status.DROPPED.value:
+            elif status == Status.DROPPED.value:
+                dropped.add(key)
+            else:
                 seen.add(key)
             if score is not None:
                 scores[key] = float(score)
-    return tracked, seen, planned, scores
+    return tracked, seen, planned, scores, dropped
+
+
+def _is_legacy_plot_ctx(ctx):
+    """True when a cached Context holds 128-dim plot centroids while q8 is active."""
+    pos = (getattr(ctx, "plot", None) or {}).get("pos") or []
+    if not pos or len(pos[0]) != 128:
+        return False
+    from integrations import catalog_store, plot_q8
+
+    store = catalog_store.get()
+    return store is not None and plot_q8.available(store)
 
 
 def context(user, build):
@@ -142,6 +161,8 @@ def context(user, build):
         return memo[user.id]
     key = CONTEXT_KEY.format(user_id=user.id)
     found = cache.get(key)
+    if found is not None and _is_legacy_plot_ctx(found["ctx"]):
+        found = None
     if found is None:
         ctx = build(user)
         if ctx.weight_total < FROZEN_FROM:
@@ -153,8 +174,9 @@ def context(user, build):
         return _remember(memo, user, None)
     # The scores keep the snapshot's stamp (no new scores table); only the marks are live
     ctx = copy.copy(ctx)
-    ctx.tracked, ctx.seen, ctx.planned, ctx.scores = _live_marks(user)
-    ctx.blocked = set(not_interested.keys(user))
+    ctx.tracked, ctx.seen, ctx.planned, ctx.scores, dropped = _live_state(user)
+    ctx.dropped = dropped
+    ctx.blocked = dropped | set(not_interested.keys(user))
     return _remember(memo, user, ctx)
 
 
@@ -197,6 +219,11 @@ def drop_done(row, ctx):
         ]
     if isinstance(row.get("row"), dict) and row["row"].get("cards"):
         row["row"] = {**row["row"], "cards": keep(row["row"]["cards"])}
+    pick = row.get("pick")
+    if isinstance(pick, dict) and pick.get("card") is not None:
+        c = pick["card"]
+        if (getattr(c.title, "media_type", None), getattr(c.title, "tmdb_id", None)) in gone:
+            row["pick"] = None
     return row
 
 
@@ -222,18 +249,26 @@ def active_user_ids():
     return sorted(seen | set(logged_in))
 
 
+COLD_KEEP_SECONDS = 5 * 60  # cold users see new ratings/watches quickly instead of 3d stale rows
+
+
 @frozen
 def refresh(user, sections):
     """Make the user's snapshot again, then every row in it; how many rows were made."""
     from app import ai_text, discover, views_discover
 
     ctx = discover.build_context(user)
-    cache.set(
-        CONTEXT_KEY.format(user_id=user.id),
-        {"made": time.time(), "ctx": ctx},
-        KEEP_SECONDS,
-    )
+    is_cold = ctx.weight_total < FROZEN_FROM
+    if is_cold:
+        cache.delete(CONTEXT_KEY.format(user_id=user.id))
+    else:
+        cache.set(
+            CONTEXT_KEY.format(user_id=user.id),
+            {"made": time.time(), "ctx": ctx},
+            KEEP_SECONDS,
+        )
     (_MEMO.get() or {}).pop(user.id, None)
+    ttl = COLD_KEEP_SECONDS if is_cold else KEEP_SECONDS
     done = 0
     for name, key in sections:
         try:
@@ -241,7 +276,7 @@ def refresh(user, sections):
                 cache.set(
                     section_key(user, name, key),
                     views_discover.work_out(user, name, key),
-                    KEEP_SECONDS,
+                    ttl,
                 )
             done += 1
         except Exception:

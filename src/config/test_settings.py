@@ -22,6 +22,7 @@ TESTING = True
 
 # Steam API key for testing
 STEAM_API_KEY = "test_steam_api_key"
+TRAKT_API = "test_trakt_client_id"
 
 # Upstream tests use users without a Silo connection
 SILO_ONBOARDING = False

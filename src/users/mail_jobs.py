@@ -94,7 +94,7 @@ def permission_reminders(states):
             message = mail.send(
                 user.email,
                 MailMessage.Kind.PERMISSIONS,
-                _("Log ind på SiloTrack for at rette din Silo-forbindelse"),
+                _("Log ind på Lantern Track for at rette din Silo-forbindelse"),
                 "mail/permissions.html",
                 {
                     "login_url": mail.absolute(reverse("account_login")),
@@ -353,7 +353,7 @@ def _send_digest(user, start, end, server_popular=None):
         "preheader": (
             _("%(count)s afsnit og film i ugen") % {"count": stats["total"]}
             if stats["total"]
-            else _("Se hvad de andre på SiloTrack så")
+            else _("Se hvad de andre på Silo så")
         ),
     }
     if month in WRAPPED_MONTHS:
@@ -365,7 +365,7 @@ def _send_digest(user, start, end, server_popular=None):
     return mail.send(
         user.email,
         MailMessage.Kind.DIGEST,
-        _("Din uge på SiloTrack: %(start)s–%(end)s")
+        _("Din uge på Silo: %(start)s–%(end)s")
         % {
             # The month goes on the start too when the week spans two
             "start": formats.date_format(
@@ -410,11 +410,11 @@ def weekly_digest(now=None):
     return sent
 
 
-# SiloBooks announcement ------------------------------------------------------
+# Lantern Books announcement ------------------------------------------------------
 
 
 def books_announcement():
-    """Tell everyone with an address once that SiloTrack has audiobooks and e-books.
+    """Tell everyone with an address once that Silo has audiobooks and e-books.
 
     Return how many were sent. Nobody gets it twice: not a user who has it
     already (unless Resend could not take it), and not a second account with
@@ -450,5 +450,5 @@ def books_announcement():
                 )
             sent += 1
         except Exception:
-            logger.exception("SiloBooks mail for %s failed", user.username)
+            logger.exception("Lantern Books mail for %s failed", user.username)
     return sent

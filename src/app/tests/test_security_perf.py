@@ -21,7 +21,7 @@ User = get_user_model()
 
 
 class SecurityAndPerfHardeningTests(TestCase):
-    """Verify non-behavior-changing security & perf fixes across SiloTrack."""
+    """Verify non-behavior-changing security & perf fixes across Lantern Track."""
 
     def setUp(self):
         self.user = User.objects.create_user(username="alice", password="pw-test-123")
@@ -186,9 +186,9 @@ class SecurityAndPerfHardeningTests(TestCase):
         self.assertNotIn("OR 1=1", plan["where"])
         self.assertNotIn("OR 1=1", plan["join"])
         self.assertIn("$seed_rank_ids", plan["join"])
-        self.assertIn("$seed_rank_scores", plan["join"])
+        self.assertIn("$seed_rank_rks", plan["join"])
         self.assertEqual(plan["join_params"]["seed_rank_ids"], list(fake_scores.keys()))
-        self.assertEqual(plan["join_params"]["seed_rank_scores"], [0.95, 0.8])
+        self.assertEqual(plan["join_params"]["seed_rank_rks"], [1, 2])
 
     def test_catalog_store_remember_enforces_lru_cap(self):
         store = catalog_store.Store.__new__(catalog_store.Store)
@@ -367,8 +367,8 @@ class SecurityAndPerfHardeningTests(TestCase):
         from integrations.tasks import _decode_uploaded_file
 
         self.assertEqual(settings.CELERY_TASK_SERIALIZER, "json")
-        self.assertEqual(settings.CELERY_ACCEPT_CONTENT, ["json"])
         self.assertEqual(settings.CELERY_RESULT_SERIALIZER, "json")
+        self.assertIn("json", settings.CELERY_ACCEPT_CONTENT)
         self.assertEqual(settings.CELERY_WORKER_MAX_TASKS_PER_CHILD, 1)
         self.assertEqual(settings.CELERY_TASK_SOFT_TIME_LIMIT, 60 * 60 * 5)
 

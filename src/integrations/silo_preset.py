@@ -1,4 +1,4 @@
-"""The SiloTrack start screen, library rows and poster badges for Silo users.
+"""The Silo start screen, library rows and poster badges for Silo users.
 
 A preset describes, page by page, which rows a profile sees and in what
 order. Applying it while signed in to Silo as the user replaces that
@@ -297,9 +297,9 @@ def add_smart_lists(data):
     return changed
 
 
-# Start screen rows taken off in December 2026: SiloTrack's own rows from
+# Start screen rows taken off in December 2026: Lantern Track's own rows from
 # Opdag (integrations.silo_collections) took their place.
-# On the library pages SiloTrack's rows ("Film til dig", "Fordi du så", its own
+# On the library pages Lantern Track's rows ("Film til dig", "Fordi du så", its own
 # "Danske film" / "Danske serier" newest first ...) do these
 RETIRED_LIBRARY_ROWS = (
     "Anbefalet til dig",
@@ -310,7 +310,7 @@ RETIRED_LIBRARY_ROWS = (
     # "Klar til binge" = "Serier du kan binge", "Trender i verden" = "Top 10
     # serier i dag", "Under 90 minutter" = "Kort og godt"), or titles few
     # would pick ("Bedst bedømte", "80'erne", "90'erne", "Studie i fokus",
-    # "Tilfældige forslag", "Tåreperser" with Fight Club). SiloTrack's
+    # "Tilfældige forslag", "Tåreperser" with Fight Club). Silo's
     # taste-ranked rows took their place: "Højt bedømte film til dig", "Film
     # fra 80'erne til dig", "Dokumentarer til dig" ...
     "Nyeste film",
@@ -343,9 +343,9 @@ def retired_library_row(title, recipe, page):
 
 
 RETIRED_HOME_ROWS = (
-    # December 2026, second round: SiloTrack's rows do the same better
+    # December 2026, second round: Lantern Track's rows do the same better
     # ("Til dig", "Fordi du så", "Jul i Silo", "Top 10 i dag", "Populært på
-    # SiloTrack denne uge")
+    # Silo denne uge")
     "Anbefalet til dig",
     "Dagens bedste match til dig",
     "Sæsonens udvalg",
@@ -357,7 +357,7 @@ RETIRED_HOME_ROWS = (
     "Danske film",
     "Danske serier",
     "Nye udgivelser",
-    # Anything new, unranked: SiloTrack's "Nyt på Silo til dig" does it by taste
+    # Anything new, unranked: Silo's "Nyt på Silo til dig" does it by taste
     "Nyt på Silo denne måned",
     "Date night",
     "Ugens genre-roulette",
@@ -376,7 +376,7 @@ RETIRED_HOME_ROWS = (
 
 
 # Silo's own rows taken off the start screen by their type (their titles change);
-# "Senest udgivet" (SiloTrack's, by release date) took "Nye udgivelser"'s place
+# "Senest udgivet" (Silo's, by release date) took "Nye udgivelser"'s place
 RETIRED_HOME_TYPES = ("because_you_watched", "recently_released")
 
 
@@ -417,7 +417,7 @@ HIDE_EVERYWHERE = ["recently_added"]
 
 DEFAULT_PRESET = {
     "home": {
-        # Hidden Gems stays hidden: SiloTrack's own "Skjulte perler" (from
+        # Hidden Gems stays hidden: Silo's own "Skjulte perler" (from
         # Opdag, silo_collections) takes its place
         "hide": [*HIDE_EVERYWHERE, "generated", "hidden_gems"],
         "rows": [
@@ -534,7 +534,7 @@ DEFAULT_PRESET = {
 add_smart_lists(DEFAULT_PRESET)
 
 
-# English names for the built-in rows, for profiles whose SiloTrack user
+# English names for the built-in rows, for profiles whose Lantern Track user
 # uses English. A row in a saved preset can also carry its own "title_en".
 EN_TITLES = {
     "80'erne": "The 80s",
@@ -714,8 +714,8 @@ OWN_ROWS_AFTER = 2  # The user's own collection rows go after the first preset r
 def _own_collection_rows(session, profile_id, params):
     """The page's rows that show one of the user's own collections.
 
-    These are rows the user made in Silo, and SiloTrack's rows from
-    SiloTrack. Removed and hidden ones are kept as they are, so a row
+    These are rows the user made in Silo, and Lantern Track's rows from
+    Lantern Track. Removed and hidden ones are kept as they are, so a row
     the user took away stays away.
     """
     try:

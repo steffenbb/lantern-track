@@ -155,6 +155,109 @@ class CatalogTests(TestCase):
         self.assertEqual(len(silo_catalog.by_person(self.user, "6")), 2)
         self.assertEqual(len(silo_catalog.by_collection(self.user, 10)), 2)
 
+    def test_a_danish_title_gets_its_danish_poster_and_logo_and_every_title_its_original_title(self):
+        from users.models import SiloTitle
+
+        silo_catalog.refresh_user(self.user)
+
+        def answer(url, params):
+            danish = "/movie/1" in url
+            self.assertIn("images", params["append_to_response"])
+            self.assertEqual(params["include_image_language"], "da,null")
+            return {
+                "poster_path": "/en.jpg",
+                "vote_count": 900,
+                "original_language": "da" if danish else "en",
+                "original_title": "Druk" if danish else None,
+                "original_name": None if danish else "Borgen",
+                "images": {
+                    "posters": [
+                        {"file_path": "/en.jpg", "iso_639_1": "en", "vote_average": 9},
+                        {"file_path": "/da-low.jpg", "iso_639_1": "da", "vote_average": 4},
+                        {"file_path": "/da.jpg", "iso_639_1": "da", "vote_average": 6},
+                        {"file_path": "/none.jpg", "iso_639_1": None, "vote_average": 8},
+                    ],
+                    "logos": [{"file_path": "/logo-da.png", "iso_639_1": "da", "vote_average": 5}],
+                },
+            }
+
+        with patch("integrations.silo_catalog._tmdb_get", side_effect=answer):
+            silo_catalog.enrich()
+        danish = SiloTitle.objects.get(content_id="movie-tmdb-1")
+        self.assertTrue(danish.image.endswith("/da.jpg"), danish.image)
+        self.assertEqual(danish.logo, "https://image.tmdb.org/t/p/w500/logo-da.png")
+        self.assertEqual(danish.original_title, "Druk")
+        self.assertIsNotNone(danish.art_at)
+        other = SiloTitle.objects.get(content_id="series-tmdb-2")
+        self.assertTrue(other.image.endswith("/en.jpg"), other.image)
+        self.assertEqual(other.logo, "")
+        self.assertEqual(other.original_title, "Borgen")
+        # The catalog file carries both, and the title its logo
+        title = silo_catalog.find(self.user, "movie", "1")
+        self.assertEqual(title.logo, "https://image.tmdb.org/t/p/w500/logo-da.png")
+
+    def test_danish_titles_are_read_again_first(self):
+        from django.utils import timezone
+
+        from users.models import SiloTitle
+
+        silo_catalog.refresh_user(self.user)
+        now = timezone.now()
+        # Both read before, the Danish one with fewer votes: it still goes first
+        SiloTitle.objects.update(enriched_at=now, links_at=now, translated_at=now, keywords_at=now, brands_at=now)
+        SiloTitle.objects.filter(content_id="movie-tmdb-1").update(original_language="da", vote_count=1)
+        SiloTitle.objects.filter(content_id="series-tmdb-2").update(original_language="en", vote_count=9000)
+        with patch("integrations.silo_catalog._tmdb_get", return_value={"vote_count": 3}) as call:
+            self.assertEqual(silo_catalog.enrich(limit=1), 1)
+        self.assertIn("/movie/1", call.call_args.args[0])
+
+    def test_brands_and_people_search_on_the_catalog_file(self):
+        """Studios and networks reach the catalog (brand pages); people are found by name, folded."""
+        from integrations import app_more
+
+        silo_catalog.refresh_user(self.user)
+        answer = {
+            "poster_path": "/p.jpg",
+            "vote_count": 900,
+            "production_companies": [
+                {
+                    "id": 7,
+                    "name": "Zentropa",
+                    "logo_path": "/z.png",
+                    "origin_country": "DK",
+                }
+            ],
+            "networks": [{"id": 8, "name": "DR1", "logo_path": None}],
+            "credits": {"cast": [{"id": 6, "name": "Søren Malling"}]},
+        }
+        with patch("integrations.silo_catalog._tmdb_get", return_value=answer):
+            silo_catalog.enrich()
+        self.assertEqual(
+            SiloTitle.objects.get(pk="movie-tmdb-1").brands,
+            [["company-7", "Zentropa", "https://image.tmdb.org/t/p/w300/z.png", "DK"]],
+        )
+        self.assertIsNotNone(SiloTitle.objects.get(pk="movie-tmdb-1").brands_at)
+        silo_catalog.forget_memory()
+        silo_catalog.refresh_user(self.user, full=True)
+        with patch.object(app_more, "BRANDS_LEAST", 1):
+            found = app_more.brands(self.user, "movie")
+        self.assertEqual([b["id"] for b in found], ["company-7"])
+        self.assertEqual(found[0]["logo"], "https://image.tmdb.org/t/p/w300/z.png")
+        from app import discover
+        from integrations.tests.test_app_api import fake_cards
+
+        with (
+            patch("app.discover.context", return_value=discover.Context()),
+            patch("app.discover.cards", side_effect=fake_cards),
+        ):
+            page = app_more.brand_page(self.user, "network-8")
+        self.assertEqual(page["brand"]["name"], "DR1")
+        self.assertEqual(page["brand"]["count"], 1)
+        self.assertIsNone(app_more.brand_page(self.user, "network-99"))
+        people = app_more.search_people(self.user, "soren maling")
+        self.assertEqual(people[0]["name"], "Søren Malling")
+        self.assertEqual(people[0]["count"], 2)
+
     def test_keywords_come_from_tmdb_and_an_empty_card_keeps_them(self):
         silo_catalog.refresh_user(self.user)
         answers = {
@@ -382,3 +485,44 @@ def test_a_danish_title_keeps_its_original_title_as_the_danish_one():
         "translations": {"translations": []},
     }
     assert silo_catalog._danish(english, "tv") == {}
+
+
+class AuditV4SiloCatalogTests(TestCase):
+    def test_first_read_reraises_rate_limited_without_resetting_cursor(self):
+        from unittest.mock import Mock
+
+        from integrations import silo
+
+        user = make_user("ratelim")
+        visible = SiloVisible.objects.create(user=user, content_ids=[])
+        key = silo_catalog.CURSOR_KEY.format(user_id=user.id)
+        cache.set(key, "saved-cursor", 60)
+        client = Mock()
+        client.get.side_effect = silo.SiloRateLimited("429", retry_after=60)
+        with self.assertRaises(silo.SiloRateLimited):
+            silo_catalog._first_read(client, user, visible)
+        self.assertEqual(cache.get(key), "saved-cursor")
+        self.assertEqual(client.get.call_count, 1)
+
+    def test_catalog_full_skips_forget_gone_when_all_users_failed(self):
+        from integrations import tasks
+
+        user = make_user("allfail")
+        user.silo_api_key = "enc"
+        user.silo_profile_id = "p1"
+        user.save()
+        with (
+            patch("integrations.silo.is_rate_limited", return_value=False),
+            patch("integrations.silo_health.usable", return_value=[user]),
+            patch(
+                "integrations.silo_catalog.refresh_users_grouped",
+                return_value={user.id: "failed"},
+            ),
+            patch("integrations.silo_catalog.forget_gone") as forget,
+            patch("integrations.silo_catalog.enrich", return_value=0),
+            patch("integrations.catalog_store.request_build"),
+            patch("app.not_interested.pull_from_silo"),
+        ):
+            result = tasks.silo_catalog_full()
+        forget.assert_not_called()
+        self.assertEqual(result["gone"], 0)

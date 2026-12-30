@@ -31,13 +31,13 @@ jobs:
             zensical-
       - run: uv sync --locked --only-group docs
       # Published to the gh-pages branch, served at
-      # https://steffenbb.github.io/silotrack/ (root redirects to "latest").
+      # https://steffenbb.github.io/lantern-track/ (root redirects to "latest").
       - name: Deploy docs from main
         run: uv run mike deploy --push --update-aliases main latest
       - name: Set default docs version
         run: uv run mike set-default --push latest
       # gh-pages still carries the upstream Yamtrack "dev" docs from before the
-      # fork switched to main; drop them so readers only see SiloTrack docs.
+      # fork switched to main; drop them so readers only see Lantern Track docs.
       - name: Remove upstream docs versions
         run: |
           for v in dev release; do

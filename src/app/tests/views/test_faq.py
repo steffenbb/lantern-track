@@ -7,7 +7,7 @@ from app.tests.danish import DanishTestCase
 
 
 class FaqViewTests(DanishTestCase):
-    """The FAQ page explains SiloTrack; the admin part is staff only."""
+    """The FAQ page explains Lantern Track; the admin part is staff only."""
 
     def setUp(self):
         """Create and log in a regular user."""

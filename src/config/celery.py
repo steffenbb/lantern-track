@@ -15,7 +15,7 @@ app.autodiscover_tasks()
 
 
 @worker_ready.connect
-def _restart_interrupted(_sender=None, **_kwargs):
+def _restart_interrupted(sender=None, **_kwargs):  # noqa: ARG001
     """After a restart, start again the jobs it cut off (see integrations.interrupted)."""
     from django.utils import timezone
 
@@ -43,6 +43,22 @@ def _restart_interrupted(_sender=None, **_kwargs):
         import logging
 
         logging.getLogger(__name__).exception("Releasing the memory guard's slots")
+    try:
+        from integrations import local_embed
+
+        local_embed.cleanup_disabled_local_models()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Cleaning up disabled local fallback models")
+    try:
+        from integrations import duckdb_compat
+
+        duckdb_compat.upgrade_persistent_files()
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Upgrading persistent DuckDB files to v2.0")
     # A short wait, so the results of the jobs that were cut off are stored
     app.send_task("Jobs: restart interrupted", countdown=30)
     # Keys made before a scope existed (such as reading e-books) get a new one

@@ -1,10 +1,10 @@
 # Setup
 
-This page covers running SiloTrack with Docker.
+This page covers running Lantern Track with Docker.
 
 ## Docker
 
-The Docker setup uses the published SiloTrack image, `ghcr.io/steffenbb/silotrack`, so you do not need to clone the repository. Download a Compose file and the example environment file, fill in your values, and start the containers.
+The Docker setup uses the published Lantern Track image, `ghcr.io/steffenbb/lantern-track`, so you do not need to clone the repository. Download a Compose file and the example environment file, fill in your values, and start the containers.
 
 Image tags:
 
@@ -23,7 +23,7 @@ Image tags:
 For the default SQLite setup:
 
 ```bash
-curl -LO https://raw.githubusercontent.com/steffenbb/silotrack/main/docker-compose.yml
+curl -LO https://raw.githubusercontent.com/steffenbb/lantern-track/main/docker-compose.yml
 ```
 
 SQLite is enough for most personal installs. It stores the database in the local `db` directory created beside the Compose file.
@@ -31,7 +31,7 @@ SQLite is enough for most personal installs. It stores the database in the local
 If you prefer PostgreSQL, download the PostgreSQL example instead:
 
 ```bash
-curl -LO https://raw.githubusercontent.com/steffenbb/silotrack/main/docker-compose.postgres.yml
+curl -LO https://raw.githubusercontent.com/steffenbb/lantern-track/main/docker-compose.postgres.yml
 ```
 
 ## 2) Create your `.env` file
@@ -39,7 +39,7 @@ curl -LO https://raw.githubusercontent.com/steffenbb/silotrack/main/docker-compo
 Download the example environment file next to the Compose file and save it as `.env`:
 
 ```bash
-curl -L -o .env https://raw.githubusercontent.com/steffenbb/silotrack/main/.env.example
+curl -L -o .env https://raw.githubusercontent.com/steffenbb/lantern-track/main/.env.example
 ```
 
 Fill in at least:
@@ -56,7 +56,7 @@ The Compose files set `REDIS_URL` (and the PostgreSQL connection) themselves, so
 
 For the full list of supported settings, see [Environment Variables](env-variables.md) and the comments in `.env.example`.
 
-## 3) Start SiloTrack
+## 3) Start Lantern Track
 
 For SQLite:
 
@@ -74,7 +74,7 @@ If your system uses the older Compose command, replace `docker compose` with `do
 
 ## 4) Open the app
 
-Open SiloTrack at:
+Open Lantern Track at:
 
 ```text
 http://localhost:8000
@@ -84,13 +84,13 @@ If you changed the port mapping in the Compose file, use the port you configured
 
 ## Reverse Proxy Setup
 
-When using a reverse proxy, `URLS` tells SiloTrack which public origins it should trust. This is required for CSRF protection, OAuth redirects, and webhook integrations.
+When using a reverse proxy, `URLS` tells Lantern Track which public origins it should trust. This is required for CSRF protection, OAuth redirects, and webhook integrations.
 
 Set it in `.env`, or directly in the Compose file:
 
 ```yaml
 services:
-  silotrack:
+  lantern-track:
     environment:
       - URLS=https://tracker.example.com
 ```
@@ -99,14 +99,14 @@ If you see `403 Forbidden` behind a proxy, check that `URLS` exactly matches the
 
 ## Troubleshooting
 
-Check the SiloTrack container logs:
+Check the Lantern Track container logs:
 
 ```bash
-docker logs -f silotrack
+docker logs -f lantern-track
 ```
 
 Check the Redis container logs:
 
 ```bash
-docker logs -f silotrack-redis
+docker logs -f lantern-track-redis
 ```

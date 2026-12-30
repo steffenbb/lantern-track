@@ -1,8 +1,8 @@
-"""Home page rows built from Silo and SiloTrack data.
+"""Home page rows built from Silo and Lantern Track data.
 
 - New episodes: series the user follows where Silo has the next episode.
 - Rate it: titles the user finished lately and has not rated yet.
-- Popular on SiloTrack: what SiloTrack users watched this week, as
+- Popular on Silo: what Lantern Track users watched this week, as
   counts only (never who).
 - Because you watched: TMDB recommendations for the user's recent
   favourites, only titles Silo has and the user has not tracked. Built by a
@@ -122,6 +122,8 @@ def _new_episode_card(client, tv, last):
         return None
     return {
         "title": tv.item.title,
+        "tmdb_id": str(tv.item.media_id),
+        "content_id": content_id,
         "poster_url": _absolute(item.get("poster_url")) or tv.item.image,
         "season": upcoming["season_number"],
         "episode": upcoming.get("episode_number"),
@@ -267,8 +269,8 @@ def rate(user, media_type, media_pk, score):
 
 
 def popular(limit=POPULAR_SHOWN):
-    """What SiloTrack users watched most this week: counts, never who."""
-    cached = cache.get(f"popular-on-silotrack-2-{limit}")
+    """What Lantern Track users watched most this week: counts, never who."""
+    cached = cache.get(f"popular-on-server-2-{limit}")
     if cached is not None:
         return cached
     since = timezone.now() - POPULAR_WINDOW
@@ -320,7 +322,7 @@ def popular(limit=POPULAR_SHOWN):
                 else pgettext_lazy("media kind", "serie"),
             },
         )
-    cache.set(f"popular-on-silotrack-2-{limit}", rows, POPULAR_CACHE)
+    cache.set(f"popular-on-server-2-{limit}", rows, POPULAR_CACHE)
     return rows
 
 

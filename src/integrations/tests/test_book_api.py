@@ -27,19 +27,19 @@ GOBLET = {
 }
 
 
-@override_settings(SILOTRACK_BOOK_SECRET=SECRET, SITE_URL="https://tracker.example")
+@override_settings(LANTERN_BOOK_SECRET=SECRET, SITE_URL="https://tracker.example")
 @patch("app.providers.services.get_media_metadata", side_effect=fake_metadata)
 @patch("app.providers.services.search", side_effect=fake_search)
 @patch("users.push.notify")
 class BookApiTests(TestCase):
-    """The endpoints SiloBooks reads and writes besides progress."""
+    """The endpoints Lantern Books reads and writes besides progress."""
 
     def setUp(self):
         """Two friends, both on Silo; only Anna has used the book app."""
         cache.clear()
         users = get_user_model()
         self.me = users.objects.create_user(
-            username="alex_u", password="x", silo_username="Alex"
+            username="sb", password="x", silo_username="Steffen"
         )
         self.anna = users.objects.create_user(
             username="anna", password="x", silo_username="Anna"
@@ -63,7 +63,7 @@ class BookApiTests(TestCase):
             path, data=body, content_type="application/json", **AUTH
         )
 
-    def progress(self, user="alex", **extra):
+    def progress(self, user="steffen", **extra):
         return self.post(
             reverse("book_bridge_progress"),
             {"silo_username": user, "book": GOBLET, "progress": 0.5, **extra},
@@ -72,7 +72,9 @@ class BookApiTests(TestCase):
     def test_needs_the_secret(self, *_):
         """Without the bearer token nothing is answered."""
         self.assertEqual(
-            self.client.get(reverse("book_api_friends"), {"user": "alex"}).status_code,
+            self.client.get(
+                reverse("book_api_friends"), {"user": "steffen"}
+            ).status_code,
             401,
         )
 
@@ -80,7 +82,7 @@ class BookApiTests(TestCase):
         """Accepted friends both ways, and who has the book app."""
         found = {
             f["name"]: f
-            for f in self.get("book_api_friends", user="alex").json()["friends"]
+            for f in self.get("book_api_friends", user="steffen").json()["friends"]
         }
         self.assertEqual(set(found), {"anna", "bo"})
         self.assertTrue(found["anna"]["has_book_app"])
@@ -91,7 +93,7 @@ class BookApiTests(TestCase):
     def test_recommend_then_read_and_dismiss(self, *_):
         """A recommendation lands on the same item as progress, once, and can be dismissed."""
         body = {
-            "silo_username": "alex",
+            "silo_username": "steffen",
             "to_user_id": self.anna.id,
             "book": GOBLET,
             "note": "Læs den!",
@@ -109,7 +111,7 @@ class BookApiTests(TestCase):
         items = self.get("book_api_recommendations", user="anna").json()["items"]
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["book"]["id"], "eb-1")
-        self.assertEqual(items[0]["from"]["name"], "alex_u")
+        self.assertEqual(items[0]["from"]["name"], "sb")
         self.assertEqual(items[0]["note"], "Læs den!")
 
         path = reverse("book_api_dismiss", args=[rec.id])
@@ -123,7 +125,7 @@ class BookApiTests(TestCase):
     def test_recommend_only_to_friends(self, *_):
         """A stranger cannot be sent a book."""
         stranger = get_user_model().objects.create_user(username="x", password="x")
-        body = {"silo_username": "alex", "to_user_id": stranger.id, "book": GOBLET}
+        body = {"silo_username": "steffen", "to_user_id": stranger.id, "book": GOBLET}
         self.assertEqual(
             self.post(reverse("book_api_recommend"), body).status_code, 403
         )
@@ -138,7 +140,7 @@ class BookApiTests(TestCase):
         self.assertEqual(float(Book.objects.get(user=self.me).score), 8.5)
 
         found = self.get(
-            "book_api_ratings", user="alex", book_ids="eb-1,unknown"
+            "book_api_ratings", user="steffen", book_ids="eb-1,unknown"
         ).json()["ratings"]
         self.assertEqual(found["eb-1"]["mine"], 8.5)
         self.assertEqual(found["eb-1"]["friends"], [{"name": "anna", "score": 7.0}])
@@ -156,7 +158,7 @@ class BookApiTests(TestCase):
         )
         items = {
             i["title"]: i
-            for i in self.get("book_api_finished", user="alex").json()["items"]
+            for i in self.get("book_api_finished", user="steffen").json()["items"]
         }
         self.assertEqual(items[old.item.title]["book_id"], "eb-1")
         self.assertEqual(items[old.item.title]["author"], "J.K. Rowling")
@@ -200,9 +202,9 @@ class BookApiTests(TestCase):
             tmdb_id="1553880", name="L. J. Smith", wikidata="Q233424"
         )
         self.assertEqual(
-            self.get("book_api_people_active", user="alex").json()["follows"], 1
+            self.get("book_api_people_active", user="steffen").json()["follows"], 1
         )
-        people = self.get("book_api_people_follows", user="alex").json()["people"]
+        people = self.get("book_api_people_follows", user="steffen").json()["people"]
         self.assertEqual(people[0]["tmdb_id"], "525")
         self.assertTrue(people[0]["url"].endswith("/person/525"))
         authors = self.get("book_api_people_authors").json()["people"]

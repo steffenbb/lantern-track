@@ -158,7 +158,7 @@ class NewForYouTests(DanishTestCase):
         self.assertEqual(len(refused), 1)
 
     def test_tracked_titles_are_left_out(self):
-        """What SiloTrack already has is not new to the user."""
+        """What Lantern Track already has is not new to the user."""
         cards, _fake = self.run_with([card("notebook2", "movie", ["Crime"], "11036")])
         self.assertEqual(cards, [])
 

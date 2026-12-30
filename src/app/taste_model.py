@@ -1,4 +1,4 @@
-"""SiloTrack's taste model: what to suggest to whom, from Silo's catalog.
+"""Lantern Track's taste model: what to suggest to whom, from Silo's catalog.
 
 Every title in Silo is a weighted bag of what it is made of: its
 director(s) and lead actors, genres, keywords, film series, language,
@@ -16,13 +16,15 @@ count strongly. Comparing the taste with every title gives how well each
 fits (app.discover's scores).
 
 What gets suggested also uses what people with similar ratings on
-SiloTrack liked, how well rated the title is, friends' ratings and how new
+Silo liked, how well rated the title is, friends' ratings and how new
 it is in Silo. Rows are then spread out (not ten films by one director,
 a film series from the first part not seen), get a couple of good picks
 just outside the usual taste, and "Til dig" rows get a new mix every
 hour that stays the same within the hour.
 """
 
+import contextlib
+import contextvars
 import logging
 import math
 import random
@@ -219,13 +221,22 @@ def similar(content_id, limit=40):
 def plot_vectors(content_ids, table="title_plot"):
     """{content id: numpy vector} of the titles' plots (those that have one).
 
+    table="title_plot": uses full-dim int8 quantized title_plot_q8 when present,
+    falling back to legacy PCA-128 title_plot.
     table="title_ml": their MovieLens factors instead (films MovieLens knows, or placed among them).
     """
     import numpy as np
 
     store = _store()
     ids = sorted(set(content_ids))
-    if store is None or not ids or not catalog_store.has_table_in(store, table):
+    if store is None or not ids:
+        return {}
+    if table == "title_plot":
+        from integrations import plot_q8
+
+        if plot_q8.available(store):
+            return plot_q8.vectors_for_ids(store, ids)
+    if not catalog_store.has_table_in(store, table):
         return {}
     rows = store.rows(
         f"SELECT t.content_id, p.v FROM c.{table} p JOIN c.titles t USING (idx) "
@@ -390,6 +401,31 @@ def plot_similar(content_id, limit=40):
     store = _store()
     if store is None:
         return []
+    from integrations import plot_q8
+
+    if plot_q8.available(store):
+        row = store.rows(
+            "SELECT idx FROM c.titles WHERE content_id = $id LIMIT 1",
+            {"id": content_id},
+        )
+        if not row:
+            return []
+        hits = plot_q8.nearest_by_idx(store, int(row[0][0]), limit=limit)
+        if hits is not None:
+            if not hits:
+                return []
+            names = dict(
+                store.rows(
+                    "SELECT idx, content_id FROM c.titles "
+                    "WHERE idx IN (SELECT unnest(ints($ids)))",
+                    {"ids": [idx for idx, _sim in hits]},
+                )
+            )
+            found = [(names[idx], sim) for idx, sim in hits if idx in names]
+            found.sort(key=lambda item: (-item[1], item[0]))
+            return found
+    if not catalog_store.has_table_in(store, "title_plot"):
+        return []
     return store.rows(
         """
         WITH this AS (SELECT p.v FROM c.title_plot p JOIN c.titles t USING (idx) WHERE t.content_id = $id)
@@ -494,13 +530,18 @@ BLEND_DEFAULT = {
 
 
 PERSONAL_BLEND_KEY = "taste-model-blend-user-{user_id}"
+# How long a blend of a user's own stays without being earned again (see _keeps_personal)
+PERSONAL_KEEP = timedelta(days=3)
 PERSONAL_MIN_HIDDEN = (
     40  # hidden titles a user needs in the check to be given a blend of their own
 )
 
 
 def _stored_blend(key):
-    found = cache.get(key)
+    return _stored_blend_from(cache.get(key))
+
+
+def _stored_blend_from(found):
     weights = dict((found or {}).get("weights") or {})
     # A blend from before a weight was added keeps its own values and gets the new one's default
     if not weights or not set(weights) <= set(BLEND_DEFAULT):
@@ -746,6 +787,22 @@ def silo_signals(user):
     return found
 
 
+RATING_PRIOR = 5.5
+RATING_PRIOR_N = 5
+
+
+def rating_center(scores):
+    """Personalized rating center shrunk toward 5.5, clamped to [4.0, 8.0]."""
+    vals = [float(s) for s in scores if s is not None]
+    return max(
+        4.0,
+        min(
+            8.0,
+            (sum(vals) + RATING_PRIOR_N * RATING_PRIOR) / (len(vals) + RATING_PRIOR_N),
+        ),
+    )
+
+
 def signals(user, leave_out=frozenset(), *, with_dates=False):
     """[(content id, weight)] of everything that says something about taste.
 
@@ -788,13 +845,14 @@ def signals(user, leave_out=frozenset(), *, with_dates=False):
         + [(m, str(i)) for m, i in picks + marked],
     )
     pace = series_pace(user)
+    center = rating_center(sc for _m, _i, _st, sc, *_rest in rows if sc is not None)
     now = timezone.now()
     for media_type, media_id, status, score, ended, created, started in rows:
         title = by_tmdb.get((media_type, str(media_id)))
         if title is None:
             continue
         if score is not None:
-            weight = max(-1.0, min(1.0, (float(score) - 6.0) / 3.0))
+            weight = max(-1.0, min(1.0, (float(score) - center) / 3.0))
             if media_type == "tv" and binged(pace.get(str(media_id))) and weight > 0:
                 weight = min(1.0, weight * BINGE_LIFT)
         else:
@@ -1099,6 +1157,8 @@ WITH cand AS (
     WHERE t.idx IN (SELECT idx FROM c.visible WHERE user_id = $user_id)
       AND t.suggestable AND NOT s.seen
       AND t.mkey NOT IN (SELECT unnest(strs($blocked)))
+      AND t.idx NOT IN (SELECT idx FROM c.title_genres WHERE key IN (SELECT unnest(strs($never))))
+      AND ({wrestling})
       AND ($type = '' OR t.media_type = $type)
 ),
 firsts AS (SELECT collection_id, arg_min(idx, position) AS first FROM cand WHERE collection_id <> '' GROUP BY 1),
@@ -1122,15 +1182,17 @@ def ranked(user, media_type=None, limit=POOL):
     store, table = discover.scores(ctx)
     if store is None:
         return []
-    moment, moment_params, _label = discover.moment(ctx)
+    moment, moment_params, _label = discover.moment(ctx, user=user)
+    wrestling = discover.wrestling_sql(ctx)
     rows = store.rows(
-        RANKED_WITH.format(table=table, moment=moment)
+        RANKED_WITH.format(table=table, moment=moment, wrestling=wrestling)
         + f"SELECT {catalog_store.TITLE_COLUMNS}, r.score FROM ranked r JOIN c.titles t USING (idx) "
         "ORDER BY r.score DESC, t.idx LIMIT $limit",
         {
             **moment_params,
             "user_id": user.id,
             "blocked": discover._mkeys(ctx.blocked),
+            "never": discover.never_genres(user),
             "type": media_type or "",
             "lift": FRESH_LIFT,
             "days": FRESH_DAYS,
@@ -1218,7 +1280,13 @@ def diversify(entries, size, *, spread=0.75, target=None):
         value = alike.get((title.content_id, other.content_id), 0.0)
         a, b = plots.get(title.content_id), plots.get(other.content_id)
         if a is not None and b is not None:
-            value = max(value, 0.9 * float(a @ b))
+            import numpy as np
+
+            na = float(np.linalg.norm(a))
+            nb = float(np.linalg.norm(b))
+            if na > 1e-6 and nb > 1e-6:
+                cos = float(np.dot(a, b) / (na * nb))
+                value = max(value, 0.9 * max(0.0, cos))
         if {p for p, _n in title.directors} & {p for p, _n in other.directors}:
             value = max(value, SAME_DIRECTOR)
         if title.collection_id and title.collection_id == other.collection_id:
@@ -1241,9 +1309,23 @@ def diversify(entries, size, *, spread=0.75, target=None):
     return picked
 
 
+# A time the rows are being built for ahead of it (building_for), else None: now
+_BUILDING_FOR = contextvars.ContextVar("taste_model_building_for", default=None)
+
+
+@contextlib.contextmanager
+def building_for(when):
+    """Work out windows (slot, rotation) as at `when`: to build the next window's rows early."""
+    token = _BUILDING_FOR.set(when)
+    try:
+        yield
+    finally:
+        _BUILDING_FOR.reset(token)
+
+
 def slot(now=None):
     """The number of the current window (ROTATION_HOURS long)."""
-    now = now or timezone.now()
+    now = now or _BUILDING_FOR.get() or timezone.now()
     return int(now.timestamp() // (ROTATION_HOURS * 3600))
 
 
@@ -1769,6 +1851,8 @@ def _to_blend(coef):
     total = c_aff + c_q + c_f + c_l + c_kind
     if total <= 0:
         return None
+    pop_total = total + c_pop
+    pop_tv_total = total + c_pop_tv
     # _features halves fit, plot and simple as (aff + 1) / 2 does: w_aff * a_x = c_x
     return {
         "w_quality": round(c_q / total, 3),
@@ -1783,8 +1867,8 @@ def _to_blend(coef):
         "a_plot_tv": round(c_plot_tv / c_aff_tv, 3),
         "a_simple_tv": round(c_simple_tv / c_aff_tv, 3),
         "a_cf_tv": round(c_cf_tv / c_aff_tv, 3),
-        "w_pop": round(min(LEARN_POP_MAX, c_pop / total), 3),
-        "w_pop_tv": round(min(LEARN_POP_TV_MAX, c_pop_tv / total), 3),
+        "w_pop": round(min(LEARN_POP_MAX, c_pop / pop_total), 3),
+        "w_pop_tv": round(min(LEARN_POP_TV_MAX, c_pop_tv / pop_tv_total), 3),
         "w_kind": round(min(LEARN_KIND_MAX, c_kind / total), 3),
     }
 
@@ -2171,6 +2255,17 @@ def evaluate(users, hidden_share=0.2, top=50, *, tune=True):
                 if len(mine)
                 else None,
                 "pool": pool,
+                # Each hidden title's place under the blend in use, and those not ranked:
+                # what lets two runs be compared title by title
+                "places": {
+                    cid: int(place)
+                    for cid, place in zip(
+                        [cid for cid, m in zip(ids, mask, strict=True) if m],
+                        mine,
+                        strict=True,
+                    )
+                },
+                "unranked": sorted(hidden_ids - ranked_ids),
                 "own_blend": own != current,
                 "silo": _silo_read(user),
                 "why": why,
@@ -2666,9 +2761,28 @@ def _tune_personal(checked, everyone):
                 key, {"weights": learned, "when": timezone.now(), "gain": gain}, None
             )
             found[user_id] = round(gain, 4)
+        elif _keeps_personal(cache.get(key), alone, base):
+            found[user_id] = round(cache.get(key).get("gain") or 0.0, 4)
         else:
             cache.delete(key)
     return found
+
+
+def _keeps_personal(stored, alone, base):
+    """Whether a user's blend of their own stays although this check learned none.
+
+    The search behind _learned is a random one: a run that finds nothing better
+    than everyone's blend does not show that the one found before stopped
+    working, so it stays while it ranks the user's hidden titles no worse than
+    everyone's and was earned within PERSONAL_KEEP; dropping and finding it
+    again every other run made "Til dig" flip between two blends.
+    """
+    if not stored or not stored.get("weights") or not stored.get("when"):
+        return False
+    weights = _stored_blend_from(stored)
+    if weights is None or timezone.now() - stored["when"] > PERSONAL_KEEP:
+        return False
+    return _value(alone, weights) >= base
 
 
 def evaluation_history():

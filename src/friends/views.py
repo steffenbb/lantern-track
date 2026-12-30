@@ -234,7 +234,7 @@ def recommend(request):
                 friend,
                 "friends",
                 _("%(name)s anbefaler %(title)s") % {"name": name, "title": item.title},
-                note or _("Se den på din startside i SiloTrack."),
+                note or _("Se den på din startside i Lantern Track."),
                 reverse("home"),
             )
         sent.append(services.display_name(friend))
@@ -244,7 +244,7 @@ def recommend(request):
 
 
 def _book_links(user, recommendations):
-    """{item id: SiloBooks page} for recommended books, when the user has the book app."""
+    """{item id: Lantern Books page} for recommended books, when the user has the book app."""
     from django.conf import settings
 
     from app.models import BookLink, BookReader

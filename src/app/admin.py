@@ -114,10 +114,10 @@ for model in app_models:
             admin.site.register(model, MediaAdmin)
 
 
-# SiloTrack: name the admin and add the read-only statistics page
-admin.site.site_header = "SiloTrack"
-admin.site.site_title = "SiloTrack admin"
-admin.site.index_template = "admin/silotrack_index.html"
+# Lantern Track: name the admin and add the read-only statistics page
+admin.site.site_header = "Lantern Track"
+admin.site.site_title = "Lantern Track admin"
+admin.site.index_template = "admin/lantern_track_index.html"
 # The tabs replace Django's side menu
 admin.site.enable_nav_sidebar = False
 
@@ -156,50 +156,62 @@ def _get_urls():
     return [
         # Brugere
         _page(
-            "brugere/opret/", admin_onboarding.onboarding_view, "silotrack_onboarding"
+            "brugere/opret/",
+            admin_onboarding.onboarding_view,
+            "lantern_track_onboarding",
         ),
-        _page("brugere/velkomstlinks/", admin_onboarding.links_view, "silotrack_links"),
-        _page("brugere/konti/", admin_stats.users_view, "silotrack_users"),
+        _page(
+            "brugere/velkomstlinks/", admin_onboarding.links_view, "lantern_track_links"
+        ),
+        _page("brugere/konti/", admin_stats.users_view, "lantern_track_users"),
         _page(
             "brugere/konti/<int:user_id>/",
             admin_accounts.account_view,
-            "silotrack_account",
+            "lantern_track_account",
         ),
-        _page("brugere/mails/", admin_accounts.mails_view, "silotrack_mails"),
+        _page("brugere/mails/", admin_accounts.mails_view, "lantern_track_mails"),
         # Silo
-        _page("silo/grupper/", admin_silo_groups.groups_view, "silotrack_silo_groups"),
+        _page(
+            "silo/grupper/", admin_silo_groups.groups_view, "lantern_track_silo_groups"
+        ),
         _page(
             "silo/grupper/person/<str:account_id>/",
             admin_silo_groups.person_view,
-            "silotrack_silo_person",
+            "lantern_track_silo_person",
         ),
         _page(
-            "silo/startskaerm/", admin_silo_preset.preset_view, "silotrack_silo_preset"
+            "silo/startskaerm/",
+            admin_silo_preset.preset_view,
+            "lantern_track_silo_preset",
         ),
         _page(
             "silo/raekker/<int:user_id>/",
             admin_silo_rows.rows_view,
-            "silotrack_silo_rows",
+            "lantern_track_silo_rows",
         ),
         _page(
             "silo/forbindelse/",
             admin_onboarding.connection_view,
-            "silotrack_silo_connection",
+            "lantern_track_silo_connection",
         ),
         # Drift
-        _page("drift/ser-nu/", admin_stats.now_watching_view, "silotrack_now_watching"),
-        _page("drift/statistik/", admin_stats.statistics_view, "silotrack_statistics"),
-        _page("drift/systemhelbred/", admin_stats.health_view, "silotrack_health"),
+        _page(
+            "drift/ser-nu/", admin_stats.now_watching_view, "lantern_track_now_watching"
+        ),
+        _page(
+            "drift/statistik/", admin_stats.statistics_view, "lantern_track_statistics"
+        ),
+        _page("drift/systemhelbred/", admin_stats.health_view, "lantern_track_health"),
         # Mere
-        _page("database/", admin_stats.database_view, "silotrack_database"),
+        _page("database/", admin_stats.database_view, "lantern_track_database"),
         # Old addresses
-        _moved("velkomst/", "silotrack_onboarding"),
-        _moved("brugere/", "silotrack_users"),
-        _moved("silo-grupper/", "silotrack_silo_groups"),
-        _moved("silo-opsaetning/", "silotrack_silo_preset"),
-        _moved("ser-nu/", "silotrack_now_watching"),
-        _moved("statistik/", "silotrack_statistics"),
-        _moved("helbred/", "silotrack_health"),
+        _moved("velkomst/", "lantern_track_onboarding"),
+        _moved("brugere/", "lantern_track_users"),
+        _moved("silo-grupper/", "lantern_track_silo_groups"),
+        _moved("silo-opsaetning/", "lantern_track_silo_preset"),
+        _moved("ser-nu/", "lantern_track_now_watching"),
+        _moved("statistik/", "lantern_track_statistics"),
+        _moved("helbred/", "lantern_track_health"),
         *_default_get_urls(),
     ]
 

@@ -90,7 +90,7 @@ class FakeSilo:
                     "jellyfin": {
                         "enabled": True,
                         "public_url": "https://jf.silo.example",
-                        "server_name": "Example Server",
+                        "server_name": "Silo",
                         "pending_restart": False,
                     },
                     "account": {
@@ -159,7 +159,7 @@ class SetUpTests(DanishTestCase):
             self.silo.made_keys(),
             [
                 {
-                    "label": "SiloTrack",
+                    "label": "Lantern Track",
                     "scopes": [
                         "catalog:read",
                         "watch:read",
@@ -178,7 +178,7 @@ class SetUpTests(DanishTestCase):
         self.assertEqual(helpers.decrypt(onboarding.password), "secret-pass")
         # What Silo's Connect apps page shows for Jellyfin apps
         self.assertEqual(onboarding.jellyfin_url, "https://jf.silo.example")
-        self.assertEqual(onboarding.jellyfin_server_name, "Example Server")
+        self.assertEqual(onboarding.jellyfin_server_name, "Silo")
         self.assertEqual(onboarding.jellyfin_username, "newbie")
         self.assertTrue(onboarding.jellyfin_uses_silo_password)
         # Every Silo session it opened was closed again
@@ -279,7 +279,7 @@ class WelcomePageTests(DanishTestCase):
             password=helpers.encrypt("secret-pass"),
             account_created=True,
             jellyfin_url="https://jf.silo.example",
-            jellyfin_server_name="Example Server",
+            jellyfin_server_name="Silo",
             jellyfin_username="newbie",
             expires_at=timezone.now() + timedelta(days=7),
         )
@@ -319,6 +319,46 @@ class WelcomePageTests(DanishTestCase):
         self.assertContains(page, "Continue where you left off")
         self.assertContains(page, "What is Silo?")
         self.assertNotContains(page, "Dine loginoplysninger")
+
+    @override_settings(LANTERN_TV_DOWNLOAD_URL="https://tv.example.com/download")
+    def test_lantern_tv_app_callout_bilingual_welcome_and_getting_started(self):
+        """Both /velkommen and /kom-i-gang link to LANTERN_TV_DOWNLOAD_URL when set."""
+        dl_url = "https://tv.example.com/download"
+        da_welcome = self.client.get(
+            reverse("silo_welcome", args=["tok123"]), HTTP_ACCEPT_LANGUAGE="da-DK"
+        )
+        self.assertContains(da_welcome, dl_url)
+        self.assertContains(da_welcome, "Hent Lantern TV til Android")
+        self.assertContains(
+            da_welcome, "Vil du have en app som en rigtig streamingtjeneste?"
+        )
+
+        en_welcome = self.client.get(
+            reverse("silo_welcome", args=["tok123"]), HTTP_ACCEPT_LANGUAGE="en-GB"
+        )
+        self.assertContains(en_welcome, dl_url)
+        self.assertContains(en_welcome, "Get Lantern TV for Android")
+        self.assertContains(en_welcome, "Want a streaming-service-like app?")
+
+        self.client.force_login(self.user)
+        en_started = self.client.get(
+            reverse("getting_started"), HTTP_ACCEPT_LANGUAGE="en-GB"
+        )
+        self.assertContains(en_started, dl_url)
+        self.assertContains(en_started, "Get Lantern TV for Android")
+
+        da_started = self.client.get(
+            reverse("getting_started"), HTTP_ACCEPT_LANGUAGE="da-DK"
+        )
+        self.assertContains(da_started, dl_url)
+        self.assertContains(da_started, "Hent Lantern TV til Android")
+
+    @override_settings(LANTERN_TV_DOWNLOAD_URL="")
+    def test_lantern_tv_app_callout_hidden_without_url(self):
+        """When LANTERN_TV_DOWNLOAD_URL is empty, no app download callout is shown."""
+        page = self.client.get(reverse("silo_welcome", args=["tok123"]))
+        self.assertNotContains(page, "Hent Lantern TV til Android")
+        self.assertNotContains(page, "Get Lantern TV for Android")
 
     @override_settings(SILO_APP_STORE_URL="", SILO_PLAY_STORE_URL="")
     def test_without_silo_app_links_says_what_to_search(self):
@@ -437,7 +477,7 @@ class ProfilesAndBulkTests(DanishTestCase):
 
 @override_settings(SILO_URL=SILO)
 class SiloPasswordLoginTests(DanishTestCase):
-    """Signing in to SiloTrack with the (changed) Silo password."""
+    """Signing in to Lantern Track with the (changed) Silo password."""
 
     def setUp(self):
         """A user set up from Silo whose Silo password has since changed."""
@@ -457,7 +497,7 @@ class SiloPasswordLoginTests(DanishTestCase):
         self.user.save()
 
     def test_new_silo_password_signs_in_and_is_kept(self):
-        """Silo accepts the new password, so SiloTrack takes it too."""
+        """Silo accepts the new password, so Lantern Track takes it too."""
         self.assertTrue(self.client.login(username="newbie", password="new-silo-pass"))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("new-silo-pass"))
@@ -465,7 +505,7 @@ class SiloPasswordLoginTests(DanishTestCase):
         self.assertEqual(self.silo.made_keys(), [])
 
     def test_wrong_password_is_refused(self):
-        """A password neither SiloTrack nor Silo knows is refused."""
+        """A password neither Lantern Track nor Silo knows is refused."""
         self.assertFalse(self.client.login(username="newbie", password="nope"))
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("old-pass"))
@@ -485,8 +525,8 @@ class SiloPasswordLoginTests(DanishTestCase):
         """A key made before requests/notifications existed is replaced."""
         self.silo.scope_status = 403
         self.silo.keys = [
-            {"id": "old", "label": "SiloTrack", "profile_id": PROFILE},
-            {"id": "kid-key", "label": "SiloTrack", "profile_id": "kid"},
+            {"id": "old", "label": "Lantern Track", "profile_id": PROFILE},
+            {"id": "kid-key", "label": "Lantern Track", "profile_id": "kid"},
             {"id": "own", "label": "My script", "profile_id": PROFILE},
         ]
 
@@ -495,7 +535,7 @@ class SiloPasswordLoginTests(DanishTestCase):
         self.user.refresh_from_db()
         self.assertEqual(helpers.decrypt(self.user.silo_api_key), "sa_new_key")
         deleted = [path for method, path, _b in self.silo.calls if method == "DELETE"]
-        # Only this profile's old SiloTrack key goes
+        # Only this profile's old Lantern Track key goes
         self.assertEqual(deleted, ["/api-keys/old"])
 
     def test_all_keys_lacking_scopes_are_renewed(self):
@@ -743,7 +783,7 @@ class BackgroundPresetTests(DanishTestCase):
         self.assertEqual(reports[0]["name"], "newbie")
 
     def test_rows_are_named_in_the_users_language(self, _import):
-        """A profile whose SiloTrack user uses English gets English rows."""
+        """A profile whose Lantern Track user uses English gets English rows."""
         from integrations import tasks
 
         get_user_model().objects.create_user(

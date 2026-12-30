@@ -172,7 +172,13 @@ def ensure(force=False):
     try:
         source = fetch(work)
         part = folder() / f"{VERSION}.part.duckdb"
-        command = [sys.executable, movielens_build.__file__, str(work), str(part)]
+        command = [
+            sys.executable,
+            movielens_build.__file__,
+            str(work),
+            str(part),
+            *([] if USE_EASE else ["--no-ease"]),
+        ]
         if Path("/usr/bin/nice").exists() or Path("/bin/nice").exists():
             command = ["nice", "-n", "15", *command]
         done = subprocess.run(  # noqa: S603 - our own script

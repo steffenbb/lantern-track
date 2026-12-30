@@ -2,7 +2,6 @@ import ipaddress
 import socket
 from urllib.parse import urlsplit
 
-import apprise
 from allauth.account.forms import LoginForm, SignupForm
 from django import forms
 from django.conf import settings
@@ -10,6 +9,7 @@ from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 
+from events import apprise_client
 from users.push import _is_private_or_reserved_ip
 
 from .models import User
@@ -62,8 +62,12 @@ def validate_apprise_url(url):
     except ValueError:
         ip = None
 
+    allowed_networks = apprise_client._get_allowed_networks()
     if ip is not None:
-        if _is_private_or_reserved_ip(ip):
+        mapped = getattr(ip, "ipv4_mapped", None) or ip
+        if _is_private_or_reserved_ip(ip) and not any(
+            mapped in net for net in allowed_networks
+        ):
             msg = _("'%(url)s' targets a disallowed local or private address.") % {
                 "url": url
             }
@@ -80,7 +84,10 @@ def validate_apprise_url(url):
                 resolved = ipaddress.ip_address(sockaddr[0])
             except ValueError:
                 continue
-            if _is_private_or_reserved_ip(resolved):
+            mapped = getattr(resolved, "ipv4_mapped", None) or resolved
+            if _is_private_or_reserved_ip(resolved) and not any(
+                mapped in net for net in allowed_networks
+            ):
                 msg = _("'%(url)s' targets a disallowed local or private address.") % {
                     "url": url,
                 }
@@ -186,15 +193,12 @@ class NotificationSettingsForm(forms.ModelForm):
         if not notification_urls.strip():
             return notification_urls
 
-        # Create Apprise instance for validation
-        apobj = apprise.Apprise()
-
         # Check each URL
         urls = [url.strip() for url in notification_urls.splitlines() if url.strip()]
 
         for url in urls:
             validate_apprise_url(url)
-            if not apobj.add(url):
+            if not apprise_client.is_valid_url(url):
                 message = _("'%(url)s' is not a valid Apprise URL.") % {"url": url}
                 raise ValidationError(message)
 

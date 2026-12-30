@@ -1,11 +1,11 @@
 [project]
-site_name = "SiloTrack Documentation"
-site_url = "https://steffenbb.github.io/silotrack/"
-site_author = "SiloTrack contributors"
-site_description = "SiloTrack is a self-hosted media tracker for Silo media servers, based on Yamtrack."
-repo_name = "steffenbb/silotrack"
-repo_url = "https://github.com/steffenbb/silotrack"
-copyright = "Copyright &copy; 2022 - 2026 FuzzyGrim and Yamtrack contributors; SiloTrack modifications &copy; 2026 SiloTrack contributors"
+site_name = "Lantern Track Documentation"
+site_url = "https://steffenbb.github.io/lantern-track/"
+site_author = "Lantern Track contributors"
+site_description = "Lantern Track is a self-hosted media tracker for Silo media servers, based on Yamtrack."
+repo_name = "steffenbb/lantern-track"
+repo_url = "https://github.com/steffenbb/lantern-track"
+copyright = "Copyright &copy; 2022 - 2026 FuzzyGrim and Yamtrack contributors; Lantern Track modifications &copy; 2026 Lantern Track contributors"
 edit_uri = "edit/main/docs/"
 extra_css = ["stylesheets/extra.css"]
 
@@ -78,7 +78,7 @@ alias = true
 
 [[project.extra.social]]
 icon = "fontawesome/brands/github"
-link = "https://github.com/steffenbb/silotrack"
+link = "https://github.com/steffenbb/lantern-track"
 
 [project.markdown_extensions.admonition]
 [project.markdown_extensions.tables]

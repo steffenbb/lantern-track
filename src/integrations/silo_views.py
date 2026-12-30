@@ -1,4 +1,4 @@
-"""Pages and page parts that show the user's Silo data in SiloTrack."""
+"""Pages and page parts that show the user's Silo data in Lantern Track."""
 
 from django.contrib import messages
 from django.core.cache import cache
@@ -169,7 +169,7 @@ def home_new_for_you(request):
 
 @require_GET
 def home_popular(request):
-    """Home row: what SiloTrack watched this week (counts only)."""
+    """Home row: what Silo watched this week (counts only)."""
     from integrations import silo_home
 
     return render(
@@ -212,7 +212,7 @@ def _has_silo_login(user):
 
 @require_POST
 def list_silo_toggle(request, list_id):
-    """Show a SiloTrack list in Silo (both ways), or stop."""
+    """Show a Lantern Track list in Silo (both ways), or stop."""
     from integrations import silo_collections
     from lists.models import CustomList
     from users.models import SiloCollection
@@ -249,7 +249,7 @@ def list_silo_toggle(request, list_id):
 
 @require_POST
 def silo_rows_toggle(request):
-    """Turn SiloTrack's rows on the Silo start screen on or off."""
+    """Turn Lantern Track's rows on the Silo start screen on or off."""
     from integrations import tasks
 
     user = request.user

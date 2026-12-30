@@ -1,6 +1,6 @@
 """Silo's organization admin API: create users, groups and group members.
 
-SiloTrack signs in with the saved Silo manager login (an organization
+Lantern Track signs in with the saved Silo manager login (an organization
 admin), opens an organization admin session the same way Silo's own
 organization admin page does, and acts through it:
 
@@ -158,7 +158,7 @@ def _ids(library_ids):
 
 
 # Lists read from Silo are kept briefly so admin pages open fast; any change
-# made through SiloTrack forgets them at once
+# made through Lantern Track forgets them at once
 CACHE_SECONDS = 60
 LIBRARIES_CACHE_SECONDS = 5 * 60
 CACHED_PATHS = (
@@ -221,7 +221,7 @@ def personal_marker(account_id):
 
 
 def is_personal(group):
-    """Whether a group is one person's own (made by SiloTrack)."""
+    """Whether a group is one person's own (made by Lantern Track)."""
     return "[person:" in (group.get("description") or "")
 
 
@@ -598,7 +598,7 @@ class OrgSession:
         account_id = str(person["account_id"])
         who = person.get("display_name") or person.get("email") or account_id
         name = f"{PERSONAL_PREFIX}{who}"[:100]
-        description = f"Egne biblioteker for {who}, lavet i SiloTrack. {personal_marker(account_id)}"
+        description = f"Egne biblioteker for {who}, lavet i Lantern Track. {personal_marker(account_id)}"
         group = self.personal_group(account_id)
         if group is not None:
             self.update_group(group, name, description, library_ids)
@@ -641,7 +641,7 @@ class OrgSession:
             "delivery": "link",
             "create_profile": True,
             "show_tour": False,
-            "note": "SiloTrack",
+            "note": "Lantern Track",
             # Silo's web client sends the group as a number and no library
             # list (the group decides); a string id is refused with 400.
             "access_group_id": int(group_id) if group_id else None,
@@ -663,7 +663,7 @@ def people_overview():
     """Silo's view of everyone, for the Konti page; None if Silo can't be asked.
 
     {"by_profile": {profile id: {...}}, "people": [...], "invitations": [...]}
-    Kept for a few minutes (and forgotten when SiloTrack changes
+    Kept for a few minutes (and forgotten when Lantern Track changes
     something in Silo), so the page does not sign in to Silo on every load.
     """
     found = cache.get(_overview_key())

@@ -1,7 +1,7 @@
 services:
-  silotrack:
-    container_name: silotrack
-    image: ghcr.io/steffenbb/silotrack:latest
+  lantern-track:
+    container_name: lantern-track
+    image: ghcr.io/steffenbb/lantern-track:latest
     restart: unless-stopped
     depends_on:
       - db
@@ -11,27 +11,27 @@ services:
     environment:
       - REDIS_URL=redis://redis:6379
       - DB_HOST=db
-      - DB_NAME=silotrack
-      - DB_USER=silotrack
+      - DB_NAME=lantern-track
+      - DB_USER=lantern-track
       # Change this here and in POSTGRES_PASSWORD below
-      - DB_PASSWORD=silotrack
+      - DB_PASSWORD=lantern-track
       - DB_PORT=5432
     ports:
       - "8000:8000"
 
   db:
     image: postgres:16-alpine
-    container_name: silotrack-db
+    container_name: lantern-track-db
     environment:
-      - POSTGRES_DB=silotrack
-      - POSTGRES_USER=silotrack
-      - POSTGRES_PASSWORD=silotrack
+      - POSTGRES_DB=lantern-track
+      - POSTGRES_USER=lantern-track
+      - POSTGRES_PASSWORD=lantern-track
     volumes:
       - ./db:/var/lib/postgresql/data
     restart: unless-stopped
 
   redis:
-    container_name: silotrack-redis
+    container_name: lantern-track-redis
     image: redis:8-alpine
     restart: unless-stopped
     volumes:
