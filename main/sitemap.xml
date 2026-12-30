@@ -1,33 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/administration/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/administration/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/api/api/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/api/api/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/api/endpoints/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/api/endpoints/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/development/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/development/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/env-variables/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/env-variables/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/localization/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/localization/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/media-imports/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/media-imports/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/setup/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/setup/</loc>
       </url>
       <url>
-        <loc>https://steffenbb.github.io/silotrack/main/social-auth/</loc>
+        <loc>https://steffenbb.github.io/lantern-track/main/social-auth/</loc>
       </url>
 </urlset>
